@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1f2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Pesca Aveiro</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎣</text></svg>">
+<style>
+  :root{
+    --bg:#0b1f2e; --card:#12304a; --card2:#173b5a; --txt:#eaf4fb; --mut:#9db8cc;
+    --ok:#3ecf8e; --warn:#f5b942; --bad:#ff6b6b; --acc:#4fc3f7;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);
+       padding:14px 14px 40px;max-width:640px;margin:0 auto;font-size:17px;line-height:1.4}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+  h1{font-size:22px}
+  .sub{color:var(--mut);font-size:13px}
+  select,button{font:inherit;color:var(--txt);background:var(--card2);border:1px solid #2a5577;border-radius:10px;padding:10px 12px}
+  button{cursor:pointer}
+  .row{display:flex;gap:8px;margin-bottom:12px}
+  .row select{flex:1}
+  .card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px}
+  .card h2{font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin-bottom:10px}
+  .big{font-size:44px;font-weight:700;line-height:1}
+  .big small{font-size:18px;color:var(--mut);font-weight:500}
+  .trend{font-size:20px;font-weight:600;margin-top:6px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .stat{background:var(--card2);border-radius:12px;padding:10px 12px}
+  .stat .l{font-size:13px;color:var(--mut)}
+  .stat .v{font-size:20px;font-weight:600}
+  .cen{border-left:6px solid var(--acc)}
+  .cen h3{font-size:21px;margin-bottom:6px}
+  .cen p{margin-bottom:8px}
+  .cen b{color:var(--acc)}
+  .alert{border-radius:12px;padding:12px;margin-bottom:12px;font-weight:600}
+  .alert.bad{background:#4a1c22;border:1px solid var(--bad)}
+  .alert.warn{background:#4a3a12;border:1px solid var(--warn)}
+  .tides div{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #22486a}
+  .tides div:last-child{border:none}
+  .days .d{display:grid;grid-template-columns:70px 1fr auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #22486a}
+  .days .d:last-child{border:none}
+  .pill{display:inline-block;padding:3px 9px;border-radius:20px;font-size:13px;font-weight:600}
+  svg text{fill:var(--mut);font-size:11px}
+  .foot{color:var(--mut);font-size:12px;text-align:center;margin-top:16px}
+  #msg{text-align:center;color:var(--mut);padding:30px 0}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🎣 Pesca Aveiro</h1>
+    <div class="sub" id="upd">—</div>
+  </div>
+  <button id="btnRef" title="Atualizar">⟳</button>
+</header>
+
+<div class="row">
+  <select id="loc"></select>
+  <button id="btnGps" title="Usar a minha localização">📍</button>
+</div>
+
+<div id="msg">A carregar…</div>
+<div id="app" hidden>
+  <div id="alerta"></div>
+
+  <div class="card">
+    <h2>Pressão atmosférica agora</h2>
+    <div class="big" id="pNow">—<small> hPa</small></div>
+    <div class="trend" id="pTrend">—</div>
+    <div class="grid" style="margin-top:12px">
+      <div class="stat"><div class="l">Últimas 3h</div><div class="v" id="d3">—</div></div>
+      <div class="stat"><div class="l">Últimas 12h</div><div class="v" id="d12">—</div></div>
+      <div class="stat"><div class="l">Últimas 24h</div><div class="v" id="d24">—</div></div>
+      <div class="stat"><div class="l">Mín. 48h</div><div class="v" id="min48">—</div></div>
+    </div>
+  </div>
+
+  <div class="card cen" id="cenCard"></div>
+
+  <div class="card">
+    <h2>Pressão: 2 dias atrás → 3 dias à frente</h2>
+    <div id="chart"></div>
+  </div>
+
+  <div class="card">
+    <h2>Mar e vento</h2>
+    <div class="grid">
+      <div class="stat"><div class="l">Ondulação</div><div class="v" id="onda">—</div></div>
+      <div class="stat"><div class="l">Período</div><div class="v" id="periodo">—</div></div>
+      <div class="stat"><div class="l">Vento</div><div class="v" id="vento">—</div></div>
+      <div class="stat"><div class="l">Rajadas</div><div class="v" id="rajada">—</div></div>
+      <div class="stat"><div class="l">Água</div><div class="v" id="agua">—</div></div>
+      <div class="stat"><div class="l">Ar</div><div class="v" id="ar">—</div></div>
+      <div class="stat"><div class="l">Chuva (próx. 6h)</div><div class="v" id="chuva">—</div></div>
+      <div class="stat"><div class="l">Lua</div><div class="v" id="lua">—</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Marés (aproximado)</h2>
+    <div id="mareAgora" style="margin-bottom:8px;font-weight:600"></div>
+    <div class="tides" id="mares"></div>
+    <div class="sub" style="margin-top:8px">Horas estimadas pelo modelo. Confirmar com a tabela de marés da Capitania.</div>
+  </div>
+
+  <div class="card">
+    <h2>Sol</h2>
+    <div class="grid">
+      <div class="stat"><div class="l">Nascer</div><div class="v" id="nascer">—</div></div>
+      <div class="stat"><div class="l">Pôr</div><div class="v" id="por">—</div></div>
+    </div>
+  </div>
+
+  <div class="card days">
+    <h2>Próximos dias</h2>
+    <div id="dias"></div>
+  </div>
+</div>
+
+<div class="foot">Dados: Open-Meteo · Não serve para navegação</div>
+
+<script>
+const LOCAIS = [
+  {n:"Praia da Barra",  lat:40.643, lon:-8.748},
+  {n:"Costa Nova",      lat:40.613, lon:-8.753},
+  {n:"São Jacinto",     lat:40.668, lon:-8.744},
+  {n:"Torreira",        lat:40.760, lon:-8.712},
+  {n:"Vagueira",        lat:40.558, lon:-8.770},
+  {n:"Praia de Mira",   lat:40.455, lon:-8.805},
+];
+
+const CENARIOS = {
+  desce:{
+    cor:"#4fc3f7", emoji:"📉",
+    titulo:"Pressão a descer antes de frente — o ataque do robalo",
+    txt:"A pressão está a cair com uma depressão a aproximar-se. O vento tende a rodar para Sul/Sudoeste e o mar começa a ganhar força, antes de a rebentação ficar impraticável.",
+    comp:"Os predadores aproveitam a turbulência e a menor visibilidade para caçar mais perto de terra e junto às estruturas.",
+    foco:"Robalo e baila — spinning ou surfcasting na maré a encher, antes de o temporal entrar."
+  },
+  sobe:{
+    cor:"#3ecf8e", emoji:"📈",
+    titulo:"Pressão a subir após temporal — o pós-temporal clássico",
+    txt:"A pressão está a recuperar depois de mau tempo e a ondulação vai perdendo força. Um dos cenários mais produtivos em Aveiro, assim que o mar deixe lançar em segurança.",
+    comp:"A agitação remexeu os fundos de areia e as pedras, deixou alimento exposto e a água fica oxigenada e com espuma.",
+    foco:"Sargo junto às pedras e espumeiros. Robalo e dourada nas praias quando a rebentação acalmar o suficiente para segurar a montagem no fundo."
+  },
+  estavel:{
+    cor:"#f5b942", emoji:"➖",
+    titulo:"Pressão alta e estável — águas calmas e pesca de fundo",
+    txt:"Estabilidade e mar sereno: o peixe fica mais regular e depende muito da maré e da transparência da água.",
+    comp:"Com pouca espuma o peixe desconfia mais de dia. Procurar corrente, fundões, ou pescar à noite e ao crepúsculo.",
+    foco:"Dourada, ferreira ou linguado ao fundo, nas praias e perto da barra, com chumbadas mais leves."
+  },
+  temporal:{
+    cor:"#ff6b6b", emoji:"🌪️",
+    titulo:"Temporal instalado",
+    txt:"A pressão está muito baixa e ainda a descer. O mau tempo já entrou.",
+    comp:"O mar costuma estar demasiado agitado para pescar da praia.",
+    foco:"Esperar que a pressão comece a subir — é aí que vem o pós-temporal."
+  },
+  transicao:{
+    cor:"#9db8cc", emoji:"〰️",
+    titulo:"Sem padrão claro",
+    txt:"A pressão está a mexer pouco, mas não está alta o suficiente para ser estabilidade.",
+    comp:"Comportamento menos previsível — a maré e a hora do dia pesam mais.",
+    foco:"Apostar na maré a encher e no nascer/pôr do sol."
+  }
+};
+
+const $ = id => document.getElementById(id);
+let estado = { loc: JSON.parse(localStorage.getItem("pesca_loc") || "null") || LOCAIS[0] };
+
+// ---------- util ----------
+const pad = n => String(n).padStart(2,"0");
+const hora = d => pad(d.getHours())+":"+pad(d.getMinutes());
+const DIAS = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+const sinal = v => (v>0?"+":"")+v.toFixed(1);
+function dirTxt(g){
+  if(g==null) return "";
+  return ["N","NE","E","SE","S","SO","O","NO"][Math.round(g/45)%8];
+}
+function fase_lua(date){
+  const sin = 29.530588853;
+  const ref = Date.UTC(2000,0,6,18,14);
+  const idade = (((date - ref)/86400000) % sin + sin) % sin;
+  const f = idade/sin;
+  const nomes = [
+    [0.0339,"🌑 Nova"],[0.216,"🌒 Crescente"],[0.284,"🌓 Q. Crescente"],[0.466,"🌔 Crescente"],
+    [0.534,"🌕 Cheia"],[0.716,"🌖 Minguante"],[0.784,"🌗 Q. Minguante"],[0.966,"🌘 Minguante"],[1,"🌑 Nova"]
+  ];
+  return nomes.find(x=>f<x[0])[1];
+}
+
+// ---------- dados ----------
+async function obterDados(loc){
+  const w = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}`
+    + `&hourly=pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,precipitation`
+    + `&daily=sunrise,sunset&timezone=auto&past_days=3&forecast_days=5&wind_speed_unit=kmh`;
+  // ponto ligeiramente para o mar, para o modelo de ondas ter dados
+  const m = `https://marine-api.open-meteo.com/v1/marine?latitude=${loc.lat}&longitude=${(loc.lon-0.03).toFixed(3)}`
+    + `&hourly=wave_height,wave_period,wave_direction,sea_level_height_msl,sea_surface_temperature`
+    + `&timezone=auto&past_days=3&forecast_days=5`;
+  const [rw, rm] = await Promise.all([fetch(w), fetch(m)]);
+  if(!rw.ok) throw new Error("Erro meteo "+rw.status);
+  const W = await rw.json();
+  const M = rm.ok ? await rm.json() : {hourly:{time:[]}};
+  return {W, M, t: Date.now()};
+}
+
+function preparar({W, M}){
+  const H = W.hourly;
+  const mi = {};
+  (M.hourly.time||[]).forEach((t,i)=>mi[t]=i);
+  const mh = M.hourly;
+  const rows = H.time.map((t,i)=>{
+    const j = mi[t];
+    const g = k => (j!=null && mh[k]) ? mh[k][j] : null;
+    return {
+      t, d:new Date(t),
+      p:H.pressure_msl[i], ws:H.wind_speed_10m[i], wd:H.wind_direction_10m[i],
+      wg:H.wind_gusts_10m[i], ta:H.temperature_2m[i], pr:H.precipitation[i],
+      wh:g("wave_height"), wp:g("wave_period"), wv:g("wave_direction"),
+      sl:g("sea_level_height_msl"), sst:g("sea_surface_temperature")
+    };
+  });
+  const agora = Date.now();
+  let iNow = rows.findIndex(r=>r.d.getTime()>agora) - 1;
+  if(iNow<0) iNow = rows.length-1;
+  return {rows, iNow, daily:W.daily};
+}
+
+// ---------- classificação ----------
+function classificar(rows, i){
+  const P = k => rows[Math.max(0,k)].p;
+  const p = P(i), d12 = p - P(i-12);
+  let min48 = Infinity;
+  for(let k=Math.max(0,i-48);k<=i;k++) min48 = Math.min(min48, rows[k].p);
+  if(d12 <= -3 && p < 1003) return "temporal";
+  if(d12 <= -3) return "desce";
+  if(d12 >= 3 && min48 <= 1008) return "sobe";
+  if(p >= 1015 && Math.abs(d12) < 2.5) return "estavel";
+  if(d12 >= 3) return "sobe";
+  return "transicao";
+}
+function nivelMar(wh){
+  if(wh==null) return null;
+  if(wh >= 3) return "bad";
+  if(wh >= 2) return "warn";
+  return "ok";
+}
+
+// ---------- marés ----------
+function mares(rows){
+  const out = [];
+  for(let i=1;i<rows.length-1;i++){
+    const a=rows[i-1].sl, b=rows[i].sl, c=rows[i+1].sl;
+    if(a==null||b==null||c==null) continue;
+    const max = b>a && b>=c, min = b<a && b<=c;
+    if(!max && !min) continue;
+    const den = a - 2*b + c;
+    const off = den ? 0.5*(a-c)/den : 0;   // ajuste parabólico
+    const h = b - 0.25*(a-c)*off;
+    out.push({d:new Date(rows[i].d.getTime()+off*3600000), alta:max, h});
+  }
+  return out;
+}
+
+// ---------- gráfico ----------
+function grafico(rows, iNow){
+  const ini = Math.max(0,iNow-48), fim = Math.min(rows.length-1, iNow+72);
+  const R = rows.slice(ini, fim+1);
+  const W=600, H=220, L=38, Rm=8, T=10, B=26;
+  const ps = R.map(r=>r.p);
+  let lo = Math.min(...ps, 1008)-2, hi = Math.max(...ps, 1024)+2;
+  const x = i => L + i*(W-L-Rm)/(R.length-1);
+  const y = v => T + (hi-v)*(H-T-B)/(hi-lo);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  // faixa estável
+  s += `<rect x="${L}" y="${y(1024)}" width="${W-L-Rm}" height="${y(1015)-y(1024)}" fill="#f5b942" opacity=".10"/>`;
+  // linhas de grelha
+  for(let v=Math.ceil(lo/5)*5; v<=hi; v+=5){
+    s += `<line x1="${L}" x2="${W-Rm}" y1="${y(v)}" y2="${y(v)}" stroke="#22486a"/>`;
+    s += `<text x="${L-4}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  }
+  // dias
+  R.forEach((r,i)=>{
+    if(r.d.getHours()===0){
+      s += `<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H-B}" stroke="#22486a" stroke-dasharray="3 3"/>`;
+      s += `<text x="${x(i)+4}" y="${H-8}">${DIAS[r.d.getDay()]} ${r.d.getDate()}</text>`;
+    }
+  });
+  const pts = R.map((r,i)=>`${x(i).toFixed(1)},${y(r.p).toFixed(1)}`);
+  const k = iNow-ini;
+  s += `<polyline points="${pts.slice(0,k+1).join(" ")}" fill="none" stroke="#4fc3f7" stroke-width="3"/>`;
+  s += `<polyline points="${pts.slice(k).join(" ")}" fill="none" stroke="#4fc3f7" stroke-width="3" stroke-dasharray="6 5" opacity=".75"/>`;
+  s += `<line x1="${x(k)}" x2="${x(k)}" y1="${T}" y2="${H-B}" stroke="#eaf4fb" stroke-width="1.5"/>`;
+  s += `<circle cx="${x(k)}" cy="${y(R[k].p)}" r="5" fill="#eaf4fb"/>`;
+  s += `<text x="${x(k)}" y="${T+10}" text-anchor="middle" style="fill:#eaf4fb">agora</text>`;
+  s += `</svg>`;
+  s += `<div class="sub">Linha cheia = medido · tracejado = previsão · faixa amarela = 1015–1024 hPa (estável)</div>`;
+  return s;
+}
+
+// ---------- render ----------
+function render(dados){
+  const {rows, iNow, daily} = preparar(dados);
+  const r = rows[iNow];
+  const P = k => rows[Math.max(0,k)].p;
+  const d3 = r.p - P(iNow-3), d12 = r.p - P(iNow-12), d24 = r.p - P(iNow-24);
+  let min48 = Infinity; for(let k=Math.max(0,iNow-48);k<=iNow;k++) min48=Math.min(min48,rows[k].p);
+
+  $("upd").textContent = `${estado.loc.n} · atualizado ${hora(new Date(dados.t))}`;
+  $("pNow").innerHTML = `${r.p.toFixed(0)}<small> hPa</small>`;
+  const tr = d3 <= -1 ? ["↘ A descer","var(--acc)"] : d3 >= 1 ? ["↗ A subir","var(--ok)"] : ["→ Estável","var(--warn)"];
+  if(Math.abs(d3) >= 3) tr[0] += " depressa";
+  $("pTrend").textContent = tr[0]; $("pTrend").style.color = tr[1];
+  $("d3").textContent = sinal(d3)+" hPa";
+  $("d12").textContent = sinal(d12)+" hPa";
+  $("d24").textContent = sinal(d24)+" hPa";
+  $("min48").textContent = min48.toFixed(0)+" hPa";
+
+  // cenário
+  const c = classificar(rows, iNow), C = CENARIOS[c];
+  let extra = "";
+  if(c==="desce" && r.wd!=null && r.wd>=135 && r.wd<=260) extra = `<p>✅ Vento já de ${dirTxt(r.wd)} — confirma a frente a chegar.</p>`;
+  $("cenCard").style.borderLeftColor = C.cor;
+  $("cenCard").innerHTML = `<h2>Cenário de pesca</h2><h3>${C.emoji} ${C.titulo}</h3>
+    <p>${C.txt}</p>${extra}<p><b>Comportamento:</b> ${C.comp}</p><p><b>Foco:</b> ${C.foco}</p>`;
+
+  // alerta mar
+  const nv = nivelMar(r.wh);
+  $("alerta").innerHTML = nv==="bad" ? `<div class="alert bad">⚠️ Mar perigoso (${r.wh.toFixed(1)} m). Não é para pescar da praia nem das pedras.</div>`
+    : nv==="warn" ? `<div class="alert warn">⚠️ Mar com força (${r.wh.toFixed(1)} m). Cuidado nas pedras e nos molhes.</div>` : "";
+
+  $("chart").innerHTML = grafico(rows, iNow);
+
+  // mar e vento
+  $("onda").textContent = r.wh!=null ? `${r.wh.toFixed(1)} m ${dirTxt(r.wv)}` : "—";
+  $("periodo").textContent = r.wp!=null ? `${r.wp.toFixed(0)} s` : "—";
+  $("vento").textContent = `${r.ws.toFixed(0)} km/h ${dirTxt(r.wd)}`;
+  $("rajada").textContent = `${r.wg.toFixed(0)} km/h`;
+  $("agua").textContent = r.sst!=null ? `${r.sst.toFixed(1)} °C` : "—";
+  $("ar").textContent = `${r.ta.toFixed(0)} °C`;
+  let ch=0; for(let k=iNow;k<Math.min(rows.length,iNow+6);k++) ch+=rows[k].pr||0;
+  $("chuva").textContent = `${ch.toFixed(1)} mm`;
+  $("lua").textContent = fase_lua(new Date());
+
+  // marés
+  const M = mares(rows), agora = new Date();
+  const prox = M.filter(m=>m.d>agora).slice(0,4);
+  if(prox.length){
+    const enchendo = prox[0].alta; // próxima é preia-mar → está a encher
+    $("mareAgora").innerHTML = enchendo ? "🌊 Maré a <span style='color:var(--ok)'>ENCHER</span>" : "🌊 Maré a <span style='color:var(--warn)'>VAZAR</span>";
+    $("mares").innerHTML = prox.map(m=>{
+      const dia = m.d.toDateString()===agora.toDateString() ? "Hoje" : DIAS[m.d.getDay()];
+      return `<div><span>${m.alta?"⬆️ Preia-mar":"⬇️ Baixa-mar"}</span><span>${dia} ${hora(m.d)}</span></div>`;
+    }).join("");
+  } else {
+    $("mareAgora").textContent = "";
+    $("mares").innerHTML = "<div>Sem dados de maré para este ponto.</div>";
+  }
+
+  // sol
+  let di = daily.time.indexOf(`${agora.getFullYear()}-${pad(agora.getMonth()+1)}-${pad(agora.getDate())}`);
+  if(di<0) di = daily.time.length-5;
+  $("nascer").textContent = hora(new Date(daily.sunrise[di]));
+  $("por").textContent = hora(new Date(daily.sunset[di]));
+
+  // próximos dias
+  let html = "";
+  for(let n=0;n<4;n++){
+    const base = new Date(agora); base.setDate(base.getDate()+n);
+    const ds = `${base.getFullYear()}-${pad(base.getMonth()+1)}-${pad(base.getDate())}`;
+    const idxs = rows.map((r,i)=>r.t.startsWith(ds)?i:-1).filter(i=>i>=0);
+    if(!idxs.length) continue;
+    const iMeio = idxs.find(i=>rows[i].d.getHours()===12) ?? idxs[0];
+    const cc = classificar(rows, iMeio), CC = CENARIOS[cc];
+    const ps = idxs.map(i=>rows[i].p);
+    const whs = idxs.map(i=>rows[i].wh).filter(v=>v!=null);
+    const whMax = whs.length ? Math.max(...whs) : null;
+    const nm = nivelMar(whMax);
+    const corMar = nm==="bad"?"var(--bad)":nm==="warn"?"var(--warn)":"var(--ok)";
+    const nome = n===0?"Hoje":n===1?"Amanhã":`${DIAS[base.getDay()]} ${base.getDate()}`;
+    html += `<div class="d">
+      <div><b>${nome}</b><div class="sub">${fase_lua(base).split(" ")[0]}</div></div>
+      <div><span class="pill" style="background:${CC.cor}33;color:${CC.cor}">${CC.emoji} ${CC.titulo.split(" — ")[0]}</span>
+        <div class="sub">${Math.min(...ps).toFixed(0)}–${Math.max(...ps).toFixed(0)} hPa</div></div>
+      <div style="text-align:right;color:${corMar};font-weight:600">${whMax!=null?whMax.toFixed(1)+" m":"—"}<div class="sub">ondas máx.</div></div>
+    </div>`;
+  }
+  $("dias").innerHTML = html;
+
+  $("msg").hidden = true; $("app").hidden = false;
+}
+
+async function carregar(){
+  $("msg").hidden = false; $("msg").textContent = "A carregar…";
+  try{
+    const d = await obterDados(estado.loc);
+    localStorage.setItem("pesca_cache", JSON.stringify({loc:estado.loc, d}));
+    render(d);
+  }catch(e){
+    const c = JSON.parse(localStorage.getItem("pesca_cache")||"null");
+    if(c && c.loc.n===estado.loc.n){
+      render(c.d);
+      $("upd").textContent += " (sem rede — dados guardados)";
+    } else {
+      $("app").hidden = true;
+      $("msg").textContent = "Não foi possível obter dados. Verifica a ligação à internet.";
+    }
+  }
+}
+
+// ---------- UI ----------
+function preencherLocais(){
+  const opts = [...LOCAIS];
+  if(estado.loc && !LOCAIS.some(l=>l.n===estado.loc.n)) opts.push(estado.loc);
+  $("loc").innerHTML = opts.map(l=>`<option ${l.n===estado.loc.n?"selected":""}>${l.n}</option>`).join("");
+  $("loc").onchange = () => {
+    estado.loc = opts.find(l=>l.n===$("loc").value);
+    localStorage.setItem("pesca_loc", JSON.stringify(estado.loc));
+    carregar();
+  };
+}
+$("btnRef").onclick = carregar;
+$("btnGps").onclick = () => {
+  if(!navigator.geolocation) return alert("GPS não disponível");
+  navigator.geolocation.getCurrentPosition(p=>{
+    estado.loc = {n:"📍 Aqui", lat:+p.coords.latitude.toFixed(3), lon:+p.coords.longitude.toFixed(3)};
+    localStorage.setItem("pesca_loc", JSON.stringify(estado.loc));
+    preencherLocais(); carregar();
+  }, ()=>alert("Não foi possível obter a localização"), {timeout:10000});
+};
+
+preencherLocais();
+carregar();
+</script>
+</body>
+</html>
