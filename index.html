@@ -244,6 +244,7 @@ const CENARIOS = {
 const $ = id => document.getElementById(id);
 let LOCAIS = JSON.parse(localStorage.getItem("pesca_locais") || "null") || LOCAIS_BASE.slice();
 const guardarLocais = () => localStorage.setItem("pesca_locais", JSON.stringify(LOCAIS));
+let ultima = Date.now();
 let estado = { loc: JSON.parse(localStorage.getItem("pesca_loc") || "null") || LOCAIS[0] };
 
 // ---------- util ----------
@@ -715,7 +716,7 @@ function render(dados){
 }
 
 async function carregar(){
-  if(typeof ultima!=="undefined") ultima = Date.now();
+  ultima = Date.now();
   $("msg").hidden = false; $("msg").textContent = "A carregar…";
   try{
     const d = await obterDados(estado.loc);
@@ -790,7 +791,6 @@ $("btnGps").onclick = () => {
 preencherLocais();
 carregar();
 // atualiza sozinho: a cada 30 min e quando se volta à app
-let ultima = Date.now();
 const talvez = () => { if(Date.now()-ultima > 30*60000){ ultima = Date.now(); carregar(); } };
 setInterval(talvez, 60000);
 document.addEventListener("visibilitychange", () => { if(!document.hidden) talvez(); });
