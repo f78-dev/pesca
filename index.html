@@ -155,6 +155,11 @@
   <div id="listaLocais"></div>
 </div>
 
+<details id="confLoc" class="card" style="padding:12px 16px">
+  <summary style="cursor:pointer;font-size:15px">📍 Confirmar a localização</summary>
+  <div id="confInfo" style="margin-top:10px"></div>
+</details>
+
 <div id="msg">A carregar…</div>
 <div id="app" hidden>
   <div id="avisos"></div>
@@ -239,7 +244,7 @@
 
 <script>
 const LOCAIS_BASE = [
-  {n:"Praia da Barra",  lat:40.643, lon:-8.748, fundo:["areia","molhe","barra"]},
+  {n:"Praia da Barra",  lat:40.6428, lon:-8.7505, fundo:["areia","molhe","barra"]},
   {n:"Costa Nova",      lat:40.613, lon:-8.753, fundo:["areia","molhe"]},
   {n:"São Jacinto",     lat:40.668, lon:-8.744, fundo:["areia","molhe","barra"]},
   {n:"Torreira",        lat:40.760, lon:-8.712, fundo:["areia","molhe"]},
@@ -289,6 +294,7 @@ const CENARIOS = {
 const $ = id => document.getElementById(id);
 let LOCAIS = JSON.parse(localStorage.getItem("pesca_locais") || "null") || LOCAIS_BASE.slice();
 const guardarLocais = () => localStorage.setItem("pesca_locais", JSON.stringify(LOCAIS));
+LOCAIS.forEach(l=>{ if(l.n==="Praia da Barra" && l.lat===40.643 && l.lon===-8.748){ l.lat=40.6428; l.lon=-8.7505; } });
 LOCAIS.forEach(l=>{ if(!l.fundo){ const b = LOCAIS_BASE.find(x=>x.n===l.n); l.fundo = b ? b.fundo.slice() : []; } });
 guardarLocais();
 let ultima = Date.now();
@@ -690,6 +696,28 @@ function render(dados){
 
   const MR = mares(rows);
   estado.dados = {rows, MR, daily, iNow}; estado.raw = dados;
+  // confirmar localização
+  { const L = estado.loc, km = (a,b,c,d)=>{ const R=6371, x=(c-a)*Math.PI/180, y=(d-b)*Math.PI/180;
+      const h=Math.sin(x/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(y/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+    const mLat = dados.M && dados.M.latitude, mLon = dados.M && dados.M.longitude;
+    const dMar = mLat!=null ? km(L.lat, L.lon, mLat, mLon) : null;
+    const d = 0.012;
+    $("confInfo").innerHTML = `
+      <div><b>${L.n}</b> <span class="sub">${L.lat.toFixed(4)}, ${L.lon.toFixed(4)}</span></div>
+      <iframe title="mapa" loading="lazy" style="width:100%;height:200px;border:0;border-radius:12px;margin:8px 0"
+        src="https://www.openstreetmap.org/export/embed.html?bbox=${L.lon-d*1.6},${L.lat-d},${L.lon+d*1.6},${L.lat+d}&layer=mapnik&marker=${L.lat},${L.lon}"></iframe>
+      <div class="sub">O pin tem de estar no sítio onde ele pesca. Se não estiver, tira este local e volta a pôr com as coordenadas certas.</div>
+      ${dMar!=null ? `<div class="sub" style="margin-top:6px">🌊 Os dados do mar (ondas, marés, água) vêm de um ponto do modelo a <b>${dMar.toFixed(1)} km</b> daqui${dMar>12?" — longe; os valores podem não bater certo com a praia":""}.</div>` : `<div class="sub" style="margin-top:6px">⚠️ Sem dados do mar para este ponto.</div>`}
+      <div class="acts"><a class="btn" href="https://www.google.com/maps?q=${L.lat},${L.lon}" target="_blank" rel="noopener">Abrir no Google Maps</a><button id="btnCorrigir">✏️ Corrigir sítio</button></div>`;
+    $("btnCorrigir").onclick = () => {
+      const q = prompt("Cola as coordenadas certas do Google Maps (ex: 40.9812, -8.6601):", "");
+      if(!q) return;
+      const mm = q.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/) || q.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+      if(!mm) return alert("Não percebi as coordenadas. Copia-as do Google Maps (ex: 40.9812, -8.6601).");
+      const l = LOCAIS.find(x=>x.n===estado.loc.n) || estado.loc;
+      l.lat = +(+mm[1]).toFixed(4); l.lon = +(+mm[2]).toFixed(4);
+      guardarLocais(); escolher(l); $("confLoc").open = true;
+    }; }
   // cenário
   const c = classificar(rows, iNow), C = CENARIOS[c];
   let extra = "";
@@ -733,7 +761,7 @@ function render(dados){
         pf.map(p=>{ const P = PEIXES[p.k]; return `<details class="pz"><summary><b>${P.e} ${P.n}</b> ${estrelas(p.sc)} <span class="sub">${p.pq.join(" · ")}</span></summary>
           <div>🎣 ${P.tec}</div><div>🪱 ${P.isco}</div><div>📍 ${P.onde}</div><div>📏 Mínimo: ${P.min}</div></details>`; }).join("") + `</div>`; })()}
     <div class="jan">${jtxt}</div>
-    <div class="acts"><button id="btnShare">📤 Enviar</button><a class="btn" href="${linkMapa(estado.loc)}" target="_blank" rel="noopener">🗺️ Ir para lá</a></div></div>`;
+    <div class="acts"><button id="btnShare">📤 Enviar</button></div></div>`;
   $("btnShare").onclick = () => {
     const pf = nomesHora(rows, iNow, MR, daily);
     let t = `🎣 ${estado.loc.n} — ${V[1].replace(/^\S+ /,"")} (nota ${nota}/10)\n`;
@@ -1148,7 +1176,7 @@ function preencherLocais(){
   $("btnAdd").onclick = () => abrir("add");
   $("btnGerir").onclick = () => abrir("tirar");
   const on = $("chips").querySelector(".on"); if(on && on.scrollIntoView) on.scrollIntoView({inline:"center",block:"nearest"});
-  $("listaLocais").innerHTML = LOCAIS.map((l,i)=>`<div class="li" style="flex-wrap:wrap"><span>${l.n}<div class="fundos sm" data-f="${i}"></div></span><span><a class="btn" href="${linkMapa(l)}" target="_blank" rel="noopener">🗺️</a> <button data-i="${i}" style="color:#ff6b6b">🗑️ Tirar</button></span></div>`).join("");
+  $("listaLocais").innerHTML = LOCAIS.map((l,i)=>`<div class="li" style="flex-wrap:wrap"><span>${l.n}<div class="fundos sm" data-f="${i}"></div></span><span><button data-i="${i}" style="color:#ff6b6b">🗑️ Tirar</button></span></div>`).join("");
   $("listaLocais").querySelectorAll("[data-f]").forEach(el=>{ const l = LOCAIS[+el.dataset.f]; if(!l.fundo) l.fundo=[];
     chipsFundo(el, l.fundo, ()=>{ guardarLocais(); if(l.n===estado.loc.n && estado.raw){ estado.loc = l; localStorage.setItem("pesca_loc", JSON.stringify(l)); render(estado.raw); } }); });
   $("listaLocais").querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>{
@@ -1183,7 +1211,7 @@ async function pesquisar(){
     const lat = +mm[1], lon = +mm[2];
     if(Math.abs(lat)<=90 && Math.abs(lon)<=180){
       const n = prompt("Nome para este local:", "Pesqueiro");
-      if(n) adicionar({n, lat:+lat.toFixed(4), lon:+lon.toFixed(4)});
+      if(n){ adicionar({n, lat:+lat.toFixed(4), lon:+lon.toFixed(4)}); $("confLoc").open = true; }
       return;
     }
   }
