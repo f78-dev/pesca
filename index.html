@@ -46,6 +46,17 @@
   .pill{display:inline-block;padding:3px 9px;border-radius:20px;font-size:13px;font-weight:600}
   svg text{fill:var(--mut);font-size:11px}
   .foot{color:var(--mut);font-size:12px;text-align:center;margin-top:16px}
+  .ver{border-radius:16px;padding:18px;margin-bottom:12px;border:2px solid}
+  .ver .t{font-size:28px;font-weight:800;line-height:1.1}
+  .ver .s{font-size:15px;margin-top:6px;opacity:.9}
+  .ver ul{list-style:none;margin-top:12px}
+  .ver li{padding:3px 0;font-size:15px}
+  .jan{margin-top:12px;padding-top:12px;border-top:1px solid #ffffff22;font-size:15px}
+  #painel{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px}
+  #painel input{font:inherit;width:100%;padding:10px 12px;border-radius:10px;border:1px solid #2a5577;background:var(--card2);color:var(--txt)}
+  .li{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #22486a;gap:8px}
+  .li:last-child{border:none}
+  .li button{padding:6px 10px}
   #msg{text-align:center;color:var(--mut);padding:30px 0}
 </style>
 </head>
@@ -61,11 +72,21 @@
 
 <div class="row">
   <select id="loc"></select>
-  <button id="btnGps" title="Usar a minha localização">📍</button>
+  <button id="btnAdd" title="Gerir locais">➕</button>
+</div>
+
+<div id="painel" hidden>
+  <h2 style="font-size:14px;color:var(--mut);margin-bottom:8px">ADICIONAR LOCAL</h2>
+  <div class="row"><input id="pesq" placeholder="Escrever nome (ex: Espinho, Furadouro)"><button id="btnPesq">🔍</button></div>
+  <div id="resPesq"></div>
+  <button id="btnGps" style="width:100%;margin:6px 0 12px">📍 Adicionar onde estou agora</button>
+  <h2 style="font-size:14px;color:var(--mut);margin-bottom:4px">OS MEUS LOCAIS</h2>
+  <div id="listaLocais"></div>
 </div>
 
 <div id="msg">A carregar…</div>
 <div id="app" hidden>
+  <div id="veredito"></div>
   <div id="alerta"></div>
 
   <div class="card">
@@ -125,7 +146,7 @@
 <div class="foot">Dados: Open-Meteo · Não serve para navegação</div>
 
 <script>
-const LOCAIS = [
+const LOCAIS_BASE = [
   {n:"Praia da Barra",  lat:40.643, lon:-8.748},
   {n:"Costa Nova",      lat:40.613, lon:-8.753},
   {n:"São Jacinto",     lat:40.668, lon:-8.744},
@@ -173,6 +194,8 @@ const CENARIOS = {
 };
 
 const $ = id => document.getElementById(id);
+let LOCAIS = JSON.parse(localStorage.getItem("pesca_locais") || "null") || LOCAIS_BASE.slice();
+const guardarLocais = () => localStorage.setItem("pesca_locais", JSON.stringify(LOCAIS));
 let estado = { loc: JSON.parse(localStorage.getItem("pesca_loc") || "null") || LOCAIS[0] };
 
 // ---------- util ----------
@@ -254,6 +277,66 @@ function nivelMar(wh){
   return "ok";
 }
 
+// ---------- está bom para pescar? ----------
+function avaliar(rows, i, M, daily){
+  const r = rows[i], c = classificar(rows, i);
+  const razoes = [];
+  let pts = {desce:3, sobe:3, estavel:2, transicao:1, temporal:0}[c];
+  razoes.push([pts>=2, `Pressão: ${CENARIOS[c].titulo.split(" — ")[0].toLowerCase()}`]);
+
+  // mar
+  if(r.wh!=null){
+    if(r.wh >= 3) return {nivel:"nao", pts:-9, c, razoes:[[false,`Ondas de ${r.wh.toFixed(1)} m — mar perigoso`]]};
+    if(c==="sobe" && r.wh >= 2.3){ pts -= 2; razoes.push([false,`Ondas ainda de ${r.wh.toFixed(1)} m — esperar que a rebentação acalme`]); }
+    else if(r.wh >= 2){ pts -= 1; razoes.push([false,`Mar com força (${r.wh.toFixed(1)} m)`]); }
+    else if(c==="estavel" && r.wh < 0.6){ razoes.push([true,`Mar muito calmo (${r.wh.toFixed(1)} m) — chumbadas leves`]); }
+    else razoes.push([true,`Ondulação boa (${r.wh.toFixed(1)} m)`]);
+  }
+  // vento
+  if(r.ws > 40){ pts -= 2; razoes.push([false,`Vento muito forte (${r.ws.toFixed(0)} km/h)`]); }
+  else if(r.ws > 28){ pts -= 1; razoes.push([false,`Vento forte (${r.ws.toFixed(0)} km/h ${dirTxt(r.wd)})`]); }
+  else razoes.push([true,`Vento aceitável (${r.ws.toFixed(0)} km/h ${dirTxt(r.wd)})`]);
+  // chuva
+  if((r.pr||0) > 2){ pts -= 1; razoes.push([false,"Chuva forte"]); }
+  // maré
+  const prox = M.find(m=>m.d > r.d);
+  if(prox){
+    if(prox.alta){ pts += 1; razoes.push([true,"Maré a encher"]); }
+    else razoes.push([false,"Maré a vazar"]);
+  }
+  // luz
+  const ds = r.t.slice(0,10), di = daily.time.indexOf(ds);
+  if(di>=0){
+    const nas = new Date(daily.sunrise[di]), por = new Date(daily.sunset[di]);
+    const perto = Math.min(Math.abs(r.d-nas), Math.abs(r.d-por)) <= 90*60000;
+    const noite = r.d < nas || r.d > por;
+    if(perto){ pts += 1; razoes.push([true,"Nascer/pôr do sol"]); }
+    else if(noite && c==="estavel"){ pts += 1; razoes.push([true,"Noite — com mar calmo o peixe aproxima-se"]); }
+  }
+  const nivel = pts >= 4 ? "bom" : pts === 3 ? "razoavel" : "fraco";
+  return {nivel, pts, c, razoes};
+}
+
+function janelas(rows, ini, fim, M, daily){
+  const out = []; let cur = null;
+  for(let i=ini;i<=fim && i<rows.length;i++){
+    const a = avaliar(rows, i, M, daily);
+    if(a.nivel==="bom"){
+      if(!cur) cur = {de:rows[i].d, ate:rows[i].d, max:a.pts, c:a.c};
+      else { cur.ate = rows[i].d; cur.max = Math.max(cur.max,a.pts); }
+    } else if(cur){ out.push(cur); cur=null; }
+  }
+  if(cur) out.push(cur);
+  return out;
+}
+
+function quandoTxt(d){
+  const h = new Date(); h.setHours(0,0,0,0);
+  const dd = new Date(d); dd.setHours(0,0,0,0);
+  const n = Math.round((dd-h)/86400000);
+  return n===0 ? "hoje" : n===1 ? "amanhã" : `${DIAS[d.getDay()].toLowerCase()} ${d.getDate()}`;
+}
+
 // ---------- marés ----------
 function mares(rows){
   const out = [];
@@ -332,6 +415,32 @@ function render(dados){
   $("cenCard").innerHTML = `<h2>Cenário de pesca</h2><h3>${C.emoji} ${C.titulo}</h3>
     <p>${C.txt}</p>${extra}<p><b>Comportamento:</b> ${C.comp}</p><p><b>Foco:</b> ${C.foco}</p>`;
 
+  // veredito
+  const MR = mares(rows);
+  const av = avaliar(rows, iNow, MR, daily);
+  const V = {
+    bom:     ["#3ecf8e","🟢 Está bom para pescar!","As condições estão a favor agora."],
+    razoavel:["#f5b942","🟡 Dá para ir","Condições razoáveis — não é o momento ideal."],
+    fraco:   ["#9db8cc","⚪ Ainda não","Melhor esperar por uma altura melhor."],
+    nao:     ["#ff6b6b","🔴 Não ir — mar perigoso","Nada de praia nem pedras com este mar."]
+  }[av.nivel];
+  const J = janelas(rows, iNow+1, iNow+72, MR, daily);
+  let jtxt = "";
+  if(av.nivel==="bom"){
+    const fimJ = J.length && J[0].de - rows[iNow+1].d < 3600001 ? J[0].ate : null;
+    jtxt = fimJ ? `⏱️ Deve manter-se bom até <b>${quandoTxt(fimJ)} às ${hora(fimJ)}</b>.` : "";
+  }
+  const prox = J.filter(j => !(av.nivel==="bom" && j.de - rows[iNow+1].d < 3600001)).slice(0,3);
+  if(prox.length){
+    jtxt += `<div style="margin-top:6px">📅 Próximas boas janelas:</div>` +
+      prox.map(j=>`<div>• <b>${quandoTxt(j.de)}</b> ${hora(j.de)}–${hora(new Date(j.ate.getTime()+3600000))} <span class="sub">(${CENARIOS[j.c].emoji} ${CENARIOS[j.c].titulo.split(" — ")[1]||CENARIOS[j.c].titulo})</span></div>`).join("");
+  } else if(av.nivel!=="bom") jtxt += "📅 Não se vê nenhuma janela boa nos próximos 3 dias.";
+  $("veredito").innerHTML = `<div class="ver" style="border-color:${V[0]};background:${V[0]}1f">
+    <div class="t" style="color:${V[0]}">${V[1]}</div>
+    <div class="s">${V[2]}</div>
+    <ul>${av.razoes.map(([ok,t])=>`<li>${ok?"✅":"❌"} ${t}</li>`).join("")}</ul>
+    <div class="jan">${jtxt}</div></div>`;
+
   // alerta mar
   const nv = nivelMar(r.wh);
   $("alerta").innerHTML = nv==="bad" ? `<div class="alert bad">⚠️ Mar perigoso (${r.wh.toFixed(1)} m). Não é para pescar da praia nem das pedras.</div>`
@@ -351,12 +460,12 @@ function render(dados){
   $("lua").textContent = fase_lua(new Date());
 
   // marés
-  const M = mares(rows), agora = new Date();
-  const prox = M.filter(m=>m.d>agora).slice(0,4);
-  if(prox.length){
-    const enchendo = prox[0].alta; // próxima é preia-mar → está a encher
+  const agora = new Date();
+  const proxM = MR.filter(m=>m.d>agora).slice(0,4);
+  if(proxM.length){
+    const enchendo = proxM[0].alta; // próxima é preia-mar → está a encher
     $("mareAgora").innerHTML = enchendo ? "🌊 Maré a <span style='color:var(--ok)'>ENCHER</span>" : "🌊 Maré a <span style='color:var(--warn)'>VAZAR</span>";
-    $("mares").innerHTML = prox.map(m=>{
+    $("mares").innerHTML = proxM.map(m=>{
       const dia = m.d.toDateString()===agora.toDateString() ? "Hoje" : DIAS[m.d.getDay()];
       return `<div><span>${m.alta?"⬆️ Preia-mar":"⬇️ Baixa-mar"}</span><span>${dia} ${hora(m.d)}</span></div>`;
     }).join("");
@@ -386,10 +495,13 @@ function render(dados){
     const nm = nivelMar(whMax);
     const corMar = nm==="bad"?"var(--bad)":nm==="warn"?"var(--warn)":"var(--ok)";
     const nome = n===0?"Hoje":n===1?"Amanhã":`${DIAS[base.getDay()]} ${base.getDate()}`;
+    let melhor = null;
+    idxs.forEach(i=>{ if(n===0 && i<iNow) return; const a=avaliar(rows,i,MR,daily); if(!melhor||a.pts>melhor.pts) melhor={pts:a.pts,nivel:a.nivel,d:rows[i].d}; });
+    const mtxt = !melhor ? "" : melhor.nivel==="bom" ? `🟢 melhor às ${hora(melhor.d)}` : melhor.nivel==="razoavel" ? `🟡 razoável às ${hora(melhor.d)}` : melhor.nivel==="nao" ? "🔴 mar perigoso" : "⚪ fraco";
     html += `<div class="d">
       <div><b>${nome}</b><div class="sub">${fase_lua(base).split(" ")[0]}</div></div>
       <div><span class="pill" style="background:${CC.cor}33;color:${CC.cor}">${CC.emoji} ${CC.titulo.split(" — ")[0]}</span>
-        <div class="sub">${Math.min(...ps).toFixed(0)}–${Math.max(...ps).toFixed(0)} hPa</div></div>
+        <div class="sub">${Math.min(...ps).toFixed(0)}–${Math.max(...ps).toFixed(0)} hPa · ${mtxt}</div></div>
       <div style="text-align:right;color:${corMar};font-weight:600">${whMax!=null?whMax.toFixed(1)+" m":"—"}<div class="sub">ondas máx.</div></div>
     </div>`;
   }
@@ -417,24 +529,55 @@ async function carregar(){
 }
 
 // ---------- UI ----------
-function preencherLocais(){
-  const opts = [...LOCAIS];
-  if(estado.loc && !LOCAIS.some(l=>l.n===estado.loc.n)) opts.push(estado.loc);
-  $("loc").innerHTML = opts.map(l=>`<option ${l.n===estado.loc.n?"selected":""}>${l.n}</option>`).join("");
-  $("loc").onchange = () => {
-    estado.loc = opts.find(l=>l.n===$("loc").value);
-    localStorage.setItem("pesca_loc", JSON.stringify(estado.loc));
-    carregar();
-  };
+function escolher(l){
+  estado.loc = l;
+  localStorage.setItem("pesca_loc", JSON.stringify(l));
+  preencherLocais(); carregar();
 }
+function preencherLocais(){
+  $("loc").innerHTML = LOCAIS.map((l,i)=>`<option value="${i}" ${l.n===estado.loc.n?"selected":""}>${l.n}</option>`).join("");
+  $("loc").onchange = () => escolher(LOCAIS[+$("loc").value]);
+  $("listaLocais").innerHTML = LOCAIS.map((l,i)=>`<div class="li"><span>${l.n}</span><button data-i="${i}">🗑️</button></div>`).join("");
+  $("listaLocais").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    const l = LOCAIS[+b.dataset.i];
+    if(LOCAIS.length===1) return alert("Tem de ficar pelo menos um local.");
+    if(!confirm(`Apagar "${l.n}"?`)) return;
+    LOCAIS.splice(+b.dataset.i,1); guardarLocais();
+    if(l.n===estado.loc.n) escolher(LOCAIS[0]); else preencherLocais();
+  });
+}
+function adicionar(l){
+  if(LOCAIS.some(x=>x.n===l.n)) l.n += " (2)";
+  LOCAIS.push(l); guardarLocais();
+  $("painel").hidden = true; $("pesq").value = ""; $("resPesq").innerHTML = "";
+  escolher(l);
+}
+$("btnAdd").onclick = () => $("painel").hidden = !$("painel").hidden;
 $("btnRef").onclick = carregar;
+async function pesquisar(){
+  const q = $("pesq").value.trim(); if(!q) return;
+  $("resPesq").innerHTML = "<div class='sub'>A procurar…</div>";
+  try{
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=pt&format=json`);
+    const j = await r.json();
+    const res = j.results || [];
+    if(!res.length){ $("resPesq").innerHTML = "<div class='sub'>Nada encontrado.</div>"; return; }
+    $("resPesq").innerHTML = res.map((x,i)=>`<div class="li"><span>${x.name}<div class="sub">${[x.admin2,x.admin1,x.country].filter(Boolean).join(", ")}</div></span><button data-i="${i}">➕</button></div>`).join("");
+    $("resPesq").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+      const x = res[+b.dataset.i];
+      adicionar({n:x.name, lat:+x.latitude.toFixed(3), lon:+x.longitude.toFixed(3)});
+    });
+  }catch(e){ $("resPesq").innerHTML = "<div class='sub'>Sem ligação.</div>"; }
+}
+$("btnPesq").onclick = pesquisar;
+$("pesq").onkeydown = e => { if(e.key==="Enter") pesquisar(); };
 $("btnGps").onclick = () => {
   if(!navigator.geolocation) return alert("GPS não disponível");
   navigator.geolocation.getCurrentPosition(p=>{
-    estado.loc = {n:"📍 Aqui", lat:+p.coords.latitude.toFixed(3), lon:+p.coords.longitude.toFixed(3)};
-    localStorage.setItem("pesca_loc", JSON.stringify(estado.loc));
-    preencherLocais(); carregar();
-  }, ()=>alert("Não foi possível obter a localização"), {timeout:10000});
+    const n = prompt("Nome para este local:", "O meu pesqueiro");
+    if(!n) return;
+    adicionar({n, lat:+p.coords.latitude.toFixed(3), lon:+p.coords.longitude.toFixed(3)});
+  }, ()=>alert("Não foi possível obter a localização"), {enableHighAccuracy:true, timeout:15000});
 };
 
 preencherLocais();
