@@ -124,6 +124,10 @@
   .hrs td:nth-child(2){width:38%}
   .barra{display:inline-block;width:70%;height:8px;border-radius:4px;background:#ffffff14;vertical-align:middle;margin-right:6px;overflow:hidden}
   .barra i{display:block;height:100%;border-radius:4px}
+  .fundos{display:flex;flex-wrap:wrap;gap:6px}
+  .fundos.sm{margin-top:4px}
+  .fchip{padding:5px 10px;border-radius:999px;font-size:13px;opacity:.55}
+  .fchip.on{opacity:1;background:#38bdf833;border-color:var(--acc)}
 </style>
 </head>
 <body>
@@ -139,11 +143,15 @@
 <div class="chips" id="chips"></div>
 
 <div id="painel" hidden>
+  <div id="secAdd">
   <h2 style="font-size:14px;color:var(--mut);margin-bottom:8px">ADICIONAR LOCAL</h2>
   <div class="row"><input id="pesq" placeholder="Escrever nome (ex: Espinho, Furadouro)"><button id="btnPesq">🔍</button></div>
   <div id="resPesq"></div>
+  <div class="sub" style="margin:8px 0 4px">Como é o fundo? (toca nos que se aplicam)</div>
+  <div class="fundos" id="fNovo"></div>
   <button id="btnGps" style="width:100%;margin:6px 0 12px">📍 Adicionar onde estou agora</button>
-  <h2 style="font-size:14px;color:var(--mut);margin-bottom:4px">OS MEUS LOCAIS</h2>
+  </div>
+  <h2 style="font-size:14px;color:var(--mut);margin-bottom:4px">OS MEUS LOCAIS <span style="text-transform:none;letter-spacing:0">— toca no fundo para mudar · 🗑️ para tirar</span></h2>
   <div id="listaLocais"></div>
 </div>
 
@@ -231,13 +239,14 @@
 
 <script>
 const LOCAIS_BASE = [
-  {n:"Praia da Barra",  lat:40.643, lon:-8.748},
-  {n:"Costa Nova",      lat:40.613, lon:-8.753},
-  {n:"São Jacinto",     lat:40.668, lon:-8.744},
-  {n:"Torreira",        lat:40.760, lon:-8.712},
-  {n:"Vagueira",        lat:40.558, lon:-8.770},
-  {n:"Praia de Mira",   lat:40.455, lon:-8.805},
+  {n:"Praia da Barra",  lat:40.643, lon:-8.748, fundo:["areia","molhe","barra"]},
+  {n:"Costa Nova",      lat:40.613, lon:-8.753, fundo:["areia","molhe"]},
+  {n:"São Jacinto",     lat:40.668, lon:-8.744, fundo:["areia","molhe","barra"]},
+  {n:"Torreira",        lat:40.760, lon:-8.712, fundo:["areia","molhe"]},
+  {n:"Vagueira",        lat:40.558, lon:-8.770, fundo:["areia","molhe"]},
+  {n:"Praia de Mira",   lat:40.455, lon:-8.805, fundo:["areia"]},
 ];
+const FUNDOS = {areia:"🏖️ Areia", pedra:"🪨 Pedra", molhe:"🧱 Molhe", barra:"⚓ Barra/Ria"};
 
 const CENARIOS = {
   desce:{
@@ -280,8 +289,12 @@ const CENARIOS = {
 const $ = id => document.getElementById(id);
 let LOCAIS = JSON.parse(localStorage.getItem("pesca_locais") || "null") || LOCAIS_BASE.slice();
 const guardarLocais = () => localStorage.setItem("pesca_locais", JSON.stringify(LOCAIS));
+LOCAIS.forEach(l=>{ if(!l.fundo){ const b = LOCAIS_BASE.find(x=>x.n===l.n); l.fundo = b ? b.fundo.slice() : []; } });
+guardarLocais();
 let ultima = Date.now();
 let estado = { loc: JSON.parse(localStorage.getItem("pesca_loc") || "null") || LOCAIS[0] };
+estado.loc = LOCAIS.find(l=>l.n===estado.loc.n) || estado.loc;
+if(!estado.loc.fundo) estado.loc.fundo = [];
 
 // ---------- util ----------
 const pad = n => String(n).padStart(2,"0");
@@ -377,6 +390,10 @@ function avaliar(rows, i, M, daily){
     else if(c==="estavel" && r.wh < 0.6){ razoes.push([true,`Mar muito calmo (${r.wh.toFixed(1)} m) — chumbadas leves`]); }
     else razoes.push([true,`Ondulação boa (${r.wh.toFixed(1)} m)`]);
   }
+  // vento de terra / mar
+  const vt = ventoTipo(r.wd, estado.loc);
+  if(r.ws >= 10 && vt==="terra") razoes.push([true, `Vento de terra (${dirTxt(r.wd)}) — acalma a rebentação e limpa a água`]);
+  else if(r.ws >= 12 && vt==="mar") razoes.push([true, `Vento do mar (${dirTxt(r.wd)}) — levanta espuma e turva a água`]);
   // vento
   if(r.ws > 40){ pts -= 2; razoes.push([false,`Vento muito forte (${r.ws.toFixed(0)} km/h)`]); }
   else if(r.ws > 28){ pts -= 1; razoes.push([false,`Vento forte (${r.ws.toFixed(0)} km/h ${dirTxt(r.wd)})`]); }
@@ -512,11 +529,22 @@ function enchendo(rows, i, M){
 function peixesHora(rows, i, M, daily){
   const r = rows[i], c = classificar(rows, i), L = luz(rows, i, daily), enc = enchendo(rows, i, M) || pertoPreia(rows, i, M);
   const wh = r.wh, mes = r.d.getMonth()+1;
+  const vt = r.ws >= 10 ? ventoTipo(r.wd, estado.loc) : "";
   let sst = r.sst;
   if(sst==null){ for(let k=i;k>=Math.max(0,i-48);k--) if(rows[k].sst!=null){ sst=rows[k].sst; break; } }
   const quente = t => sst!=null ? sst >= t : (mes>=5 && mes<=11);
   const out = [];
-  const add = (k, sc, pq) => { const b = bonusDiario(k, rows, i, M, daily); if(b && sc>0){ sc += b; pq.push("📒 como nas tuas capturas"); } if(sc>0) out.push({k, sc, pq}); };
+  const PEDRA = ["safio","polvo","porco","sargo"], AREIA = ["linguado","dourada","ferreira"], BARRA = ["choco","corvina"];
+  const add = (k, sc, pq) => {
+    if(PEDRA.includes(k) && !temFundo("pedra","molhe")) sc -= 2;
+    if(AREIA.includes(k) && !temFundo("areia","barra")) sc -= 1.5;
+    if(BARRA.includes(k) && !temFundo("barra")) sc -= 1.5;
+    if(k==="robalo" && (estado.loc.fundo||[]).some(f=>f!=="areia")){ sc += .25; }
+    if(vt==="mar" && (k==="robalo"||k==="sargo"||k==="safio")){ sc += .5; pq.push("vento do mar, água turva"); }
+    if(vt==="mar" && (k==="polvo"||k==="choco"||k==="porco")) sc -= .5;
+    if(vt==="terra" && (k==="polvo"||k==="dourada"||k==="linguado"||k==="choco")){ sc += .5; pq.push("vento de terra, água limpa"); }
+    if(vt==="terra" && k==="robalo" && !(luz(rows,i,daily).noite)) sc -= .5;
+    const b = bonusDiario(k, rows, i, M, daily); if(b && sc>0){ sc += b; pq.push("📒 como nas tuas capturas"); } if(sc>0) out.push({k, sc, pq}); };
   if(wh!=null && wh >= 3) return [];
 
   { let sc=1, pq=[];
@@ -650,7 +678,7 @@ function render(dados){
   const d3 = r.p - P(iNow-3), d12 = r.p - P(iNow-12), d24 = r.p - P(iNow-24);
   let min48 = Infinity; for(let k=Math.max(0,iNow-48);k<=iNow;k++) min48=Math.min(min48,rows[k].p);
 
-  $("upd").textContent = `${estado.loc.n} · atualizado ${hora(new Date(dados.t))}`;
+  $("upd").textContent = `${estado.loc.n}${(estado.loc.fundo||[]).length?" · "+estado.loc.fundo.map(f=>FUNDOS[f].split(" ")[1].toLowerCase()).join(", "):""} · atualizado ${hora(new Date(dados.t))}`;
   $("pNow").innerHTML = `${r.p.toFixed(0)}<small> hPa</small>`;
   const tr = d3 <= -1 ? ["↘ A descer","var(--acc)"] : d3 >= 1 ? ["↗ A subir","var(--ok)"] : ["→ Estável","var(--warn)"];
   if(Math.abs(d3) >= 3) tr[0] += " depressa";
@@ -733,6 +761,9 @@ function render(dados){
     if(top && top.k==="sargo") D.push(["🐚","Sargo: amêijoa branca, casulo ou mexilhão, perto das pedras."]);
     D.push(["🎯","Variar a distância dos lançamentos — muitas vezes o peixe está na 2.ª ou 3.ª vala."]);
     if(rows.slice(iNow,iNow+6).some(x=>(x.pr||0)>0.3)) D.push(["🧥","Vai chover nas próximas horas — levar impermeável."]);
+    { const vt = ventoTipo(r.wd, estado.loc);
+      if(vt==="terra" && r.ws>=10) D.push(["🌬️","Vento de terra: água mais limpa e mar mais calmo — bom para polvo, dourada e linguado; robalo mais à noite."]);
+      if(vt==="mar" && r.ws>=12) D.push(["🌬️","Vento do mar: mais espuma e água turva — bom para robalo e sargo."]); }
     if(r.ws>25) D.push(["💨",`Vento de ${dirTxt(r.wd)} forte: lançar mais baixo e usar mais peso.`]);
     D.push(["🦺","Nunca virar as costas ao mar, sobretudo nas pedras e nos molhes."]);
     $("dicas").innerHTML = D.map(([e,t])=>`<div class="dica"><span>${e}</span><span>${t}</span></div>`).join(""); }
@@ -872,6 +903,16 @@ async function carregar(){
 }
 
 // =====================================================================
+// ---------- vento de terra ou do mar ----------
+function orientacaoCosta(loc){ return (loc.lat < 37.35 && loc.lon > -8.75) ? 180 : 280; } // costa oeste vs Algarve
+function ventoTipo(wd, loc){
+  if(wd==null) return "";
+  const mar = orientacaoCosta(loc);
+  let d = Math.abs(((wd - mar) % 360 + 540) % 360 - 180);  // 0 = vem do mar, 180 = vem de terra
+  return d <= 60 ? "mar" : d >= 120 ? "terra" : "lado";
+}
+const temFundo = (...f) => { const F = estado.loc.fundo || []; return !F.length || f.some(x=>F.includes(x)); };
+
 // ---------- marés vivas / mortas ----------
 function idadeLua(date){
   const sin = 29.530588853, ref = Date.UTC(2000,0,6,18,14);
@@ -1096,11 +1137,20 @@ function escolher(l){
 }
 function preencherLocais(){
   $("chips").innerHTML = LOCAIS.map((l,i)=>`<button class="chip ${l.n===estado.loc.n?"on":""}" data-i="${i}">${l.n}</button>`).join("")
-    + `<button class="chip add" id="btnAdd">＋ Local</button>`;
+    + `<button class="chip add" id="btnAdd">＋ Local</button><button class="chip add" id="btnGerir">🗑️ Tirar</button>`;
   $("chips").querySelectorAll(".chip[data-i]").forEach(b=>b.onclick=()=>escolher(LOCAIS[+b.dataset.i]));
-  $("btnAdd").onclick = () => { $("painel").hidden = !$("painel").hidden; if(!$("painel").hidden) $("pesq").focus(); };
+  const abrir = modo => {
+    const igual = !$("painel").hidden && $("painel").dataset.modo === modo;
+    $("painel").hidden = igual; $("painel").dataset.modo = modo;
+    $("secAdd").hidden = modo === "tirar";
+    if(!igual && modo === "add") $("pesq").focus();
+  };
+  $("btnAdd").onclick = () => abrir("add");
+  $("btnGerir").onclick = () => abrir("tirar");
   const on = $("chips").querySelector(".on"); if(on && on.scrollIntoView) on.scrollIntoView({inline:"center",block:"nearest"});
-  $("listaLocais").innerHTML = LOCAIS.map((l,i)=>`<div class="li"><span>${l.n}</span><span><a class="btn" href="${linkMapa(l)}" target="_blank" rel="noopener">🗺️</a> <button data-i="${i}">🗑️</button></span></div>`).join("");
+  $("listaLocais").innerHTML = LOCAIS.map((l,i)=>`<div class="li" style="flex-wrap:wrap"><span>${l.n}<div class="fundos sm" data-f="${i}"></div></span><span><a class="btn" href="${linkMapa(l)}" target="_blank" rel="noopener">🗺️</a> <button data-i="${i}" style="color:#ff6b6b">🗑️ Tirar</button></span></div>`).join("");
+  $("listaLocais").querySelectorAll("[data-f]").forEach(el=>{ const l = LOCAIS[+el.dataset.f]; if(!l.fundo) l.fundo=[];
+    chipsFundo(el, l.fundo, ()=>{ guardarLocais(); if(l.n===estado.loc.n && estado.raw){ estado.loc = l; localStorage.setItem("pesca_loc", JSON.stringify(l)); render(estado.raw); } }); });
   $("listaLocais").querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>{
     const l = LOCAIS[+b.dataset.i];
     if(LOCAIS.length===1) return alert("Tem de ficar pelo menos um local.");
@@ -1109,8 +1159,17 @@ function preencherLocais(){
     if(l.n===estado.loc.n) escolher(LOCAIS[0]); else preencherLocais();
   });
 }
+let fundoNovo = [];
+function chipsFundo(el, arr, onchange){
+  el.innerHTML = Object.entries(FUNDOS).map(([k,t])=>`<button class="fchip ${arr.includes(k)?"on":""}" data-k="${k}">${t}</button>`).join("");
+  el.querySelectorAll(".fchip").forEach(b=>b.onclick=()=>{
+    const k=b.dataset.k, i=arr.indexOf(k); if(i>=0) arr.splice(i,1); else arr.push(k);
+    b.classList.toggle("on"); onchange && onchange();
+  });
+}
 function adicionar(l){
   if(LOCAIS.some(x=>x.n===l.n)) l.n += " (2)";
+  l.fundo = fundoNovo.slice(); fundoNovo = []; chipsFundo($("fNovo"), fundoNovo);
   LOCAIS.push(l); guardarLocais();
   $("painel").hidden = true; $("pesq").value = ""; $("resPesq").innerHTML = "";
   escolher(l);
@@ -1153,6 +1212,7 @@ let pedidoInstalar = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); pedidoInstalar = e; $("btnInstalar").hidden = false; });
 $("btnInstalar").onclick = async () => { if(!pedidoInstalar) return; pedidoInstalar.prompt(); await pedidoInstalar.userChoice; pedidoInstalar = null; $("btnInstalar").hidden = true; };
 
+chipsFundo($("fNovo"), fundoNovo);
 preencherLocais();
 carregar();
 // atualiza sozinho: a cada 30 min e quando se volta à app
