@@ -57,6 +57,13 @@
   .li{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #22486a;gap:8px}
   .li:last-child{border:none}
   .li button{padding:6px 10px}
+  .pz{padding:8px 0;border-bottom:1px solid #ffffff1a}
+  .pz:last-child{border:none}
+  .pz summary{cursor:pointer;list-style:none}
+  .pz summary::-webkit-details-marker{display:none}
+  .pz summary::after{content:" ▾";color:var(--mut)}
+  .pz[open] summary::after{content:" ▴"}
+  .pz div{font-size:15px;padding:3px 0 0 4px}
   #msg{text-align:center;color:var(--mut);padding:30px 0}
 </style>
 </head>
@@ -137,6 +144,11 @@
     </div>
   </div>
 
+  <div class="card">
+    <h2>Guia de peixes</h2>
+    <div id="guia"></div>
+  </div>
+
   <div class="card days">
     <h2>Próximos dias</h2>
     <div id="dias"></div>
@@ -175,7 +187,7 @@ const CENARIOS = {
     titulo:"Pressão alta e estável — águas calmas e pesca de fundo",
     txt:"Estabilidade e mar sereno: o peixe fica mais regular e depende muito da maré e da transparência da água.",
     comp:"Com pouca espuma o peixe desconfia mais de dia. Procurar corrente, fundões, ou pescar à noite e ao crepúsculo.",
-    foco:"Dourada, ferreira ou linguado ao fundo, nas praias e perto da barra, com chumbadas mais leves."
+    foco:"Pesca ao fundo com chumbadas leves. Com água quente: dourada e ferreira. No inverno: linguado e robalo à noite."
   },
   temporal:{
     cor:"#ff6b6b", emoji:"🌪️",
@@ -299,20 +311,18 @@ function avaliar(rows, i, M, daily){
   // chuva
   if((r.pr||0) > 2){ pts -= 1; razoes.push([false,"Chuva forte"]); }
   // maré
-  const prox = M.find(m=>m.d > r.d);
-  if(prox){
-    if(prox.alta){ pts += 1; razoes.push([true,"Maré a encher"]); }
-    else razoes.push([false,"Maré a vazar"]);
-  }
+  const enc = enchendo(rows, i, M);
+  if(enc===true){ pts += 1; razoes.push([true,"Maré a encher"]); }
+  else if(enc===false) razoes.push([false,"Maré a vazar"]);
   // luz
-  const ds = r.t.slice(0,10), di = daily.time.indexOf(ds);
-  if(di>=0){
-    const nas = new Date(daily.sunrise[di]), por = new Date(daily.sunset[di]);
-    const perto = Math.min(Math.abs(r.d-nas), Math.abs(r.d-por)) <= 90*60000;
-    const noite = r.d < nas || r.d > por;
-    if(perto){ pts += 1; razoes.push([true,"Nascer/pôr do sol"]); }
-    else if(noite && c==="estavel"){ pts += 1; razoes.push([true,"Noite — com mar calmo o peixe aproxima-se"]); }
-  }
+  const L = luz(rows, i, daily);
+  if(L.crep){ pts += 1; razoes.push([true,"Nascer/pôr do sol"]); }
+  else if(L.noite && c==="estavel"){ pts += 1; razoes.push([true,"Noite — com mar calmo o peixe aproxima-se"]); }
+  // água
+  if(r.sst!=null) razoes.push([true, `Água a ${r.sst.toFixed(0)} °C${r.sst<16?" — época de robalo, sargo e linguado":" — água quente, dourada ativa"}`]);
+  // peixe
+  const pf = peixesHora(rows, i, M, daily);
+  if(pf.length && pf[0].sc >= 3.5){ pts += 1; razoes.push([true, `Condições muito boas para ${PEIXES[pf[0].k].n.toLowerCase()}`]); }
   const nivel = pts >= 4 ? "bom" : pts === 3 ? "razoavel" : "fraco";
   return {nivel, pts, c, razoes};
 }
@@ -322,7 +332,7 @@ function janelas(rows, ini, fim, M, daily){
   for(let i=ini;i<=fim && i<rows.length;i++){
     const a = avaliar(rows, i, M, daily);
     if(a.nivel==="bom"){
-      if(!cur) cur = {de:rows[i].d, ate:rows[i].d, max:a.pts, c:a.c, wh:rows[i].wh};
+      if(!cur) cur = {de:rows[i].d, ate:rows[i].d, max:a.pts, c:a.c, i};
       else { cur.ate = rows[i].d; cur.max = Math.max(cur.max,a.pts); }
     } else if(cur){ out.push(cur); cur=null; }
   }
@@ -338,27 +348,115 @@ function quandoTxt(d){
 }
 
 // ---------- que peixe ----------
-function peixes(c, wh){
-  if(c==="desce") return [
-    ["Robalo","spinning ou surfcasting, maré a encher, junto a pedras, molhes e estruturas"],
-    ["Baila","spinning na maré a encher, antes de o mar crescer"]];
-  if(c==="sobe"){
-    if(wh!=null && wh >= 1.5) return [
-      ["Sargo","junto às pedras e espumeiros, enquanto a ondulação baixa"]];
-    return [
-      ["Sargo","pedras e espumeiros"],
-      ["Robalo","praia, montagem ao fundo, água com espuma"],
-      ["Dourada","praia, montagem ao fundo, agora que a rebentação acalmou"]];
-  }
-  if(c==="estavel") return [
-    ["Dourada","pesca ao fundo, chumbada leve, zonas com corrente e perto da barra"],
-    ["Ferreira","fundo em praia e zonas de transição"],
-    ["Linguado","fundo em areia, melhor ao crepúsculo e à noite"]];
-  if(c==="transicao") return [
-    ["Robalo / Sargo","sem cenário forte — apostar na maré a encher e no nascer/pôr do sol"]];
-  return [];
+const PEIXES = {
+  robalo:{n:"Robalo", e:"🐟", min:"36 cm", epoca:"Todo o ano; melhor do outono à primavera",
+    onde:"Praias com espuma, junto a pedras, molhes e à barra",
+    tec:"Surfcasting com mar mexido, ou spinning junto às estruturas",
+    isco:"Sardinha, tiras de choco/lula, minhoca, casulo, caranguejo. Spinning: minnow, amostras de superfície e vinis",
+    hora:"Nascer/pôr do sol e noite, maré a encher",
+    dica:"Gosta de água mexida e com espuma (1–2,5 m). Com o mar muito limpo e calmo, só à noite."},
+  sargo:{n:"Sargo", e:"🐠", min:"17 cm", epoca:"Todo o ano; muito bom no outono e no inverno",
+    onde:"Pedras, molhes e espumeiros",
+    tec:"Fundo ou boia, perto das pedras, com linha mais grossa",
+    isco:"Casulo, minhoca, mexilhão, caranguejo, camarão",
+    hora:"Maré a encher até à preia-mar; de dia e ao crepúsculo",
+    dica:"É o rei do pós-temporal: procura comida na espuma depois de o mar mexer."},
+  baila:{n:"Baila", e:"🐟", min:"sem tamanho na tabela DGRM — devolver os pequenos", epoca:"Primavera ao outono (água mais quente)",
+    onde:"Barra, ria e praias perto da barra",
+    tec:"Spinning ligeiro ou fundo leve",
+    isco:"Minhoca, casulo; amostras pequenas e vinis",
+    hora:"Maré a encher, de manhã cedo e ao fim da tarde",
+    dica:"Parecido com o robalo mas mais pequeno e com pintas. Anda em cardume."},
+  dourada:{n:"Dourada", e:"🐟", min:"19 cm", epoca:"Maio a novembro (água acima de ~16 °C)",
+    onde:"Praias perto da barra, canais e zonas de corrente",
+    tec:"Pesca ao fundo, chumbada leve, linha fina",
+    isco:"Caranguejo, mexilhão, casulo, ganso, camarão",
+    hora:"Maré a encher; de dia com alguma corrente, ou ao crepúsculo",
+    dica:"Desconfiada com água muito limpa. No inverno é rara na praia."},
+  ferreira:{n:"Ferreira", e:"🐠", min:"15 cm", epoca:"Verão e início do outono (água quente)",
+    onde:"Praias de areia, mar calmo",
+    tec:"Fundo leve, anzóis pequenos",
+    isco:"Minhoca, casulo, ganso",
+    hora:"Maré a encher, de dia",
+    dica:"Precisa de mar calmo e água quente."},
+  linguado:{n:"Linguado", e:"🐟", min:"24 cm", epoca:"Todo o ano; melhor no outono e no inverno",
+    onde:"Fundos de areia nas praias e junto à barra",
+    tec:"Fundo, anzóis pequenos, chumbada que segure",
+    isco:"Minhoca, ganso, casulo",
+    hora:"Noite e crepúsculo",
+    dica:"Peixe de noite e de mar calmo a médio."},
+  corvina:{n:"Corvina", e:"🐟", min:"42 cm", epoca:"Primavera e verão",
+    onde:"Barra de Aveiro, canais e praias junto à barra",
+    tec:"Fundo com montagem forte",
+    isco:"Choco, lula, sardinha, isco vivo",
+    hora:"Noite, maré a encher",
+    dica:"Peixe grande e raro — mas quando entra é na barra, à noite."}
+};
+
+function luz(rows, i, daily){
+  const r = rows[i], di = daily.time.indexOf(r.t.slice(0,10));
+  if(di<0) return {crep:false, noite:false};
+  const nas = new Date(daily.sunrise[di]), por = new Date(daily.sunset[di]);
+  return { crep: Math.min(Math.abs(r.d-nas), Math.abs(r.d-por)) <= 90*60000, noite: r.d < nas || r.d > por };
 }
-const nomesPeixe = (c, wh) => peixes(c, wh).map(p=>p[0]).join(", ");
+function enchendo(rows, i, M){
+  const p = M.find(m=>m.d > rows[i].d);
+  return p ? p.alta : null;
+}
+
+// pontua cada peixe para a hora i (quanto maior, melhor)
+function peixesHora(rows, i, M, daily){
+  const r = rows[i], c = classificar(rows, i), L = luz(rows, i, daily), enc = enchendo(rows, i, M);
+  const wh = r.wh, mes = r.d.getMonth()+1;
+  let sst = r.sst;
+  if(sst==null){ for(let k=i;k>=Math.max(0,i-48);k--) if(rows[k].sst!=null){ sst=rows[k].sst; break; } }
+  const quente = t => sst!=null ? sst >= t : (mes>=5 && mes<=11);
+  const out = [];
+  const add = (k, sc, pq) => { if(sc>0) out.push({k, sc, pq}); };
+  if(wh!=null && wh >= 3) return [];
+
+  { let sc=1, pq=[];
+    if(wh!=null && wh>=1 && wh<=2.5){ sc++; pq.push("mar com espuma"); }
+    else if(wh!=null && wh<0.6 && !L.noite){ sc--; }
+    if(c==="desce"||c==="sobe"){ sc++; pq.push(c==="desce"?"pressão a descer":"pós-temporal"); }
+    if(L.crep||L.noite){ sc++; pq.push(L.crep?"crepúsculo":"noite"); }
+    if(enc){ sc+=.5; pq.push("maré a encher"); }
+    add("robalo", sc, pq); }
+  { let sc=1, pq=[];
+    if(wh!=null && wh>=0.8 && wh<=2.5){ sc++; pq.push("ondulação nas pedras"); }
+    if(c==="sobe"){ sc+=1.5; pq.push("pós-temporal"); }
+    if(mes>=10 || mes<=3){ sc+=.5; pq.push("época forte"); }
+    if(enc){ sc+=.5; pq.push("maré a encher"); }
+    add("sargo", sc, pq); }
+  if(quente(15)){ let sc=1, pq=[];
+    if(c==="desce"){ sc++; pq.push("pressão a descer"); }
+    if(wh!=null && wh>=0.5 && wh<=1.8){ sc++; pq.push("mar médio"); }
+    if(enc){ sc+=.5; pq.push("maré a encher"); }
+    add("baila", sc, pq); }
+  if(quente(16)){ let sc=1, pq=["água quente"];
+    if(wh!=null && wh<1.5){ sc++; pq.push("mar calmo"); }
+    if(c==="estavel"||(c==="sobe" && wh!=null && wh<1.5)){ sc++; pq.push(c==="estavel"?"pressão estável":"pós-temporal já calmo"); }
+    if(enc){ sc+=.5; pq.push("maré a encher"); }
+    add("dourada", sc, pq); }
+  if(quente(17)){ let sc=1, pq=["água quente"];
+    if(wh!=null && wh<1.2){ sc++; pq.push("mar calmo"); }
+    if(c==="estavel"){ sc+=.5; pq.push("pressão estável"); }
+    if(!L.noite) sc+=.5;
+    add("ferreira", sc, pq); }
+  { let sc=1, pq=[];
+    if(wh!=null && wh<1.6){ sc++; pq.push("mar calmo a médio"); }
+    if(L.noite||L.crep){ sc++; pq.push(L.noite?"noite":"crepúsculo"); } else sc-=.5;
+    add("linguado", sc, pq); }
+  if(quente(16)){ let sc=.5, pq=[];
+    if(L.noite){ sc++; pq.push("noite"); }
+    if(c==="desce"||(wh!=null && wh>=1 && wh<=2)){ sc++; pq.push("água mexida"); }
+    if(enc){ sc+=.5; pq.push("maré a encher"); }
+    add("corvina", sc, pq); }
+
+  return out.sort((a,b)=>b.sc-a.sc);
+}
+const nomesHora = (rows,i,M,daily) => peixesHora(rows,i,M,daily).filter(p=>p.sc>=2.5).slice(0,3).map(p=>PEIXES[p.k].n).join(", ");
+const estrelas = sc => sc>=3.5 ? "⭐⭐⭐" : sc>=2.5 ? "⭐⭐" : "⭐";
 
 // ---------- marés ----------
 function mares(rows){
@@ -430,16 +528,16 @@ function render(dados){
   $("d24").textContent = sinal(d24)+" hPa";
   $("min48").textContent = min48.toFixed(0)+" hPa";
 
+  const MR = mares(rows);
   // cenário
   const c = classificar(rows, iNow), C = CENARIOS[c];
   let extra = "";
   if(c==="desce" && r.wd!=null && r.wd>=135 && r.wd<=260) extra = `<p>✅ Vento já de ${dirTxt(r.wd)} — confirma a frente a chegar.</p>`;
   $("cenCard").style.borderLeftColor = C.cor;
   $("cenCard").innerHTML = `<h2>Cenário de pesca</h2><h3>${C.emoji} ${C.titulo}</h3>
-    <p>${C.txt}</p>${extra}<p><b>Comportamento:</b> ${C.comp}</p><p><b>Foco:</b> ${C.foco}</p>`;
+    <p>${C.txt}</p>${extra}<p><b>Comportamento:</b> ${C.comp}</p><p><b>Foco:</b> ${C.foco}</p>${nomesHora(rows,iNow,MR,daily)?`<p><b>Com a água e o mar de hoje:</b> ${nomesHora(rows,iNow,MR,daily)}</p>`:""}`;
 
   // veredito
-  const MR = mares(rows);
   const av = avaliar(rows, iNow, MR, daily);
   const V = {
     bom:     ["#3ecf8e","🟢 Está bom para pescar!","As condições estão a favor agora."],
@@ -456,13 +554,17 @@ function render(dados){
   const prox = J.filter(j => !(av.nivel==="bom" && j.de - rows[iNow+1].d < 3600001)).slice(0,3);
   if(prox.length){
     jtxt += `<div style="margin-top:6px">📅 Próximas boas janelas:</div>` +
-      prox.map(j=>`<div>• <b>${quandoTxt(j.de)}</b> ${hora(j.de)}–${hora(new Date(j.ate.getTime()+3600000))} <span class="sub">🐟 ${nomesPeixe(j.c, j.wh)}</span></div>`).join("");
+      prox.map(j=>`<div>• <b>${quandoTxt(j.de)}</b> ${hora(j.de)}–${hora(new Date(j.ate.getTime()+3600000))} <span class="sub">🐟 ${nomesHora(rows, j.i, MR, daily) || "—"}</span></div>`).join("");
   } else if(av.nivel!=="bom") jtxt += "📅 Não se vê nenhuma janela boa nos próximos 3 dias.";
   $("veredito").innerHTML = `<div class="ver" style="border-color:${V[0]};background:${V[0]}1f">
     <div class="t" style="color:${V[0]}">${V[1]}</div>
     <div class="s">${V[2]}</div>
     <ul>${av.razoes.map(([ok,t])=>`<li>${ok?"✅":"❌"} ${t}</li>`).join("")}</ul>
-    ${av.nivel==="nao" || !peixes(av.c, rows[iNow].wh).length ? "" : `<div class="jan"><div style="font-weight:700;margin-bottom:4px">🐟 ${av.nivel==="bom"?"Ir ao":"Se for, ir ao"}:</div>${peixes(av.c, rows[iNow].wh).map(([p,t])=>`<div>• <b>${p}</b> — ${t}</div>`).join("")}</div>`}
+    ${(()=>{ const pf = peixesHora(rows, iNow, MR, daily).filter(p=>p.sc>=2).slice(0,3);
+      if(av.nivel==="nao" || !pf.length) return "";
+      return `<div class="jan"><div style="font-weight:700;margin-bottom:6px">🐟 ${av.nivel==="bom"?"Ir ao":"Se for, ir ao"}:</div>` +
+        pf.map(p=>{ const P = PEIXES[p.k]; return `<details class="pz"><summary><b>${P.e} ${P.n}</b> ${estrelas(p.sc)} <span class="sub">${p.pq.join(" · ")}</span></summary>
+          <div>🎣 ${P.tec}</div><div>🪱 ${P.isco}</div><div>📍 ${P.onde}</div><div>📏 Mínimo: ${P.min}</div></details>`; }).join("") + `</div>`; })()}
     <div class="jan">${jtxt}</div></div>`;
 
   // alerta mar
@@ -520,17 +622,22 @@ function render(dados){
     const corMar = nm==="bad"?"var(--bad)":nm==="warn"?"var(--warn)":"var(--ok)";
     const nome = n===0?"Hoje":n===1?"Amanhã":`${DIAS[base.getDay()]} ${base.getDate()}`;
     let melhor = null;
-    idxs.forEach(i=>{ if(n===0 && i<iNow) return; const a=avaliar(rows,i,MR,daily); if(!melhor||a.pts>melhor.pts) melhor={pts:a.pts,nivel:a.nivel,d:rows[i].d,c:a.c,wh:rows[i].wh}; });
+    idxs.forEach(i=>{ if(n===0 && i<iNow) return; const a=avaliar(rows,i,MR,daily); if(!melhor||a.pts>melhor.pts) melhor={pts:a.pts,nivel:a.nivel,d:rows[i].d,i}; });
     const mtxt = !melhor ? "" : melhor.nivel==="bom" ? `🟢 melhor às ${hora(melhor.d)}` : melhor.nivel==="razoavel" ? `🟡 razoável às ${hora(melhor.d)}` : melhor.nivel==="nao" ? "🔴 mar perigoso" : "⚪ fraco";
     html += `<div class="d">
       <div><b>${nome}</b><div class="sub">${fase_lua(base).split(" ")[0]}</div></div>
       <div><span class="pill" style="background:${CC.cor}33;color:${CC.cor}">${CC.emoji} ${CC.titulo.split(" — ")[0]}</span>
         <div class="sub">${Math.min(...ps).toFixed(0)}–${Math.max(...ps).toFixed(0)} hPa · ${mtxt}</div>
-        ${melhor && (melhor.nivel==="bom"||melhor.nivel==="razoavel") && nomesPeixe(melhor.c, melhor.wh) ? `<div class="sub">🐟 ${nomesPeixe(melhor.c, melhor.wh)}</div>` : ""}</div>
+        ${melhor && (melhor.nivel==="bom"||melhor.nivel==="razoavel") && nomesHora(rows, melhor.i, MR, daily) ? `<div class="sub">🐟 ${nomesHora(rows, melhor.i, MR, daily)}</div>` : ""}</div>
       <div style="text-align:right;color:${corMar};font-weight:600">${whMax!=null?whMax.toFixed(1)+" m":"—"}<div class="sub">ondas máx.</div></div>
     </div>`;
   }
   $("dias").innerHTML = html;
+
+  $("guia").innerHTML = Object.values(PEIXES).map(P=>`<details class="pz"><summary><b>${P.e} ${P.n}</b> <span class="sub">mín. ${P.min.split(" —")[0]}</span></summary>
+    <div>📆 <b>Época:</b> ${P.epoca}</div><div>📍 <b>Onde:</b> ${P.onde}</div><div>🎣 <b>Técnica:</b> ${P.tec}</div>
+    <div>🪱 <b>Isco:</b> ${P.isco}</div><div>🕒 <b>Quando:</b> ${P.hora}</div><div>💡 ${P.dica}</div><div>📏 <b>Tamanho mínimo:</b> ${P.min}</div></details>`).join("")
+    + `<div class="sub" style="margin-top:8px">Tamanhos mínimos: tabela da DGRM. Confirmar sempre as regras em dgrm.pt.</div>`;
 
   $("msg").hidden = true; $("app").hidden = false;
 }
