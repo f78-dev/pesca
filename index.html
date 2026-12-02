@@ -322,7 +322,7 @@ function janelas(rows, ini, fim, M, daily){
   for(let i=ini;i<=fim && i<rows.length;i++){
     const a = avaliar(rows, i, M, daily);
     if(a.nivel==="bom"){
-      if(!cur) cur = {de:rows[i].d, ate:rows[i].d, max:a.pts, c:a.c};
+      if(!cur) cur = {de:rows[i].d, ate:rows[i].d, max:a.pts, c:a.c, wh:rows[i].wh};
       else { cur.ate = rows[i].d; cur.max = Math.max(cur.max,a.pts); }
     } else if(cur){ out.push(cur); cur=null; }
   }
@@ -336,6 +336,29 @@ function quandoTxt(d){
   const n = Math.round((dd-h)/86400000);
   return n===0 ? "hoje" : n===1 ? "amanhã" : `${DIAS[d.getDay()].toLowerCase()} ${d.getDate()}`;
 }
+
+// ---------- que peixe ----------
+function peixes(c, wh){
+  if(c==="desce") return [
+    ["Robalo","spinning ou surfcasting, maré a encher, junto a pedras, molhes e estruturas"],
+    ["Baila","spinning na maré a encher, antes de o mar crescer"]];
+  if(c==="sobe"){
+    if(wh!=null && wh >= 1.5) return [
+      ["Sargo","junto às pedras e espumeiros, enquanto a ondulação baixa"]];
+    return [
+      ["Sargo","pedras e espumeiros"],
+      ["Robalo","praia, montagem ao fundo, água com espuma"],
+      ["Dourada","praia, montagem ao fundo, agora que a rebentação acalmou"]];
+  }
+  if(c==="estavel") return [
+    ["Dourada","pesca ao fundo, chumbada leve, zonas com corrente e perto da barra"],
+    ["Ferreira","fundo em praia e zonas de transição"],
+    ["Linguado","fundo em areia, melhor ao crepúsculo e à noite"]];
+  if(c==="transicao") return [
+    ["Robalo / Sargo","sem cenário forte — apostar na maré a encher e no nascer/pôr do sol"]];
+  return [];
+}
+const nomesPeixe = (c, wh) => peixes(c, wh).map(p=>p[0]).join(", ");
 
 // ---------- marés ----------
 function mares(rows){
@@ -433,12 +456,13 @@ function render(dados){
   const prox = J.filter(j => !(av.nivel==="bom" && j.de - rows[iNow+1].d < 3600001)).slice(0,3);
   if(prox.length){
     jtxt += `<div style="margin-top:6px">📅 Próximas boas janelas:</div>` +
-      prox.map(j=>`<div>• <b>${quandoTxt(j.de)}</b> ${hora(j.de)}–${hora(new Date(j.ate.getTime()+3600000))} <span class="sub">(${CENARIOS[j.c].emoji} ${CENARIOS[j.c].titulo.split(" — ")[1]||CENARIOS[j.c].titulo})</span></div>`).join("");
+      prox.map(j=>`<div>• <b>${quandoTxt(j.de)}</b> ${hora(j.de)}–${hora(new Date(j.ate.getTime()+3600000))} <span class="sub">🐟 ${nomesPeixe(j.c, j.wh)}</span></div>`).join("");
   } else if(av.nivel!=="bom") jtxt += "📅 Não se vê nenhuma janela boa nos próximos 3 dias.";
   $("veredito").innerHTML = `<div class="ver" style="border-color:${V[0]};background:${V[0]}1f">
     <div class="t" style="color:${V[0]}">${V[1]}</div>
     <div class="s">${V[2]}</div>
     <ul>${av.razoes.map(([ok,t])=>`<li>${ok?"✅":"❌"} ${t}</li>`).join("")}</ul>
+    ${av.nivel==="nao" || !peixes(av.c, rows[iNow].wh).length ? "" : `<div class="jan"><div style="font-weight:700;margin-bottom:4px">🐟 ${av.nivel==="bom"?"Ir ao":"Se for, ir ao"}:</div>${peixes(av.c, rows[iNow].wh).map(([p,t])=>`<div>• <b>${p}</b> — ${t}</div>`).join("")}</div>`}
     <div class="jan">${jtxt}</div></div>`;
 
   // alerta mar
@@ -496,12 +520,13 @@ function render(dados){
     const corMar = nm==="bad"?"var(--bad)":nm==="warn"?"var(--warn)":"var(--ok)";
     const nome = n===0?"Hoje":n===1?"Amanhã":`${DIAS[base.getDay()]} ${base.getDate()}`;
     let melhor = null;
-    idxs.forEach(i=>{ if(n===0 && i<iNow) return; const a=avaliar(rows,i,MR,daily); if(!melhor||a.pts>melhor.pts) melhor={pts:a.pts,nivel:a.nivel,d:rows[i].d}; });
+    idxs.forEach(i=>{ if(n===0 && i<iNow) return; const a=avaliar(rows,i,MR,daily); if(!melhor||a.pts>melhor.pts) melhor={pts:a.pts,nivel:a.nivel,d:rows[i].d,c:a.c,wh:rows[i].wh}; });
     const mtxt = !melhor ? "" : melhor.nivel==="bom" ? `🟢 melhor às ${hora(melhor.d)}` : melhor.nivel==="razoavel" ? `🟡 razoável às ${hora(melhor.d)}` : melhor.nivel==="nao" ? "🔴 mar perigoso" : "⚪ fraco";
     html += `<div class="d">
       <div><b>${nome}</b><div class="sub">${fase_lua(base).split(" ")[0]}</div></div>
       <div><span class="pill" style="background:${CC.cor}33;color:${CC.cor}">${CC.emoji} ${CC.titulo.split(" — ")[0]}</span>
-        <div class="sub">${Math.min(...ps).toFixed(0)}–${Math.max(...ps).toFixed(0)} hPa · ${mtxt}</div></div>
+        <div class="sub">${Math.min(...ps).toFixed(0)}–${Math.max(...ps).toFixed(0)} hPa · ${mtxt}</div>
+        ${melhor && (melhor.nivel==="bom"||melhor.nivel==="razoavel") && nomesPeixe(melhor.c, melhor.wh) ? `<div class="sub">🐟 ${nomesPeixe(melhor.c, melhor.wh)}</div>` : ""}</div>
       <div style="text-align:right;color:${corMar};font-weight:600">${whMax!=null?whMax.toFixed(1)+" m":"—"}<div class="sub">ondas máx.</div></div>
     </div>`;
   }
