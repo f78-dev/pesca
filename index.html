@@ -282,7 +282,7 @@ function avaliar(rows, i, M, daily){
   const r = rows[i], c = classificar(rows, i);
   const razoes = [];
   let pts = {desce:3, sobe:3, estavel:2, transicao:1, temporal:0}[c];
-  razoes.push([pts>=2, `Pressão: ${CENARIOS[c].titulo.split(" — ")[0].toLowerCase()}`]);
+  razoes.push([pts>=2, CENARIOS[c].titulo.split(" — ")[0]]);
 
   // mar
   if(r.wh!=null){
