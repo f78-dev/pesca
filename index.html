@@ -69,7 +69,8 @@
   /* ===== tema novo ===== */
   :root{--bg:#06121c;--card:rgba(255,255,255,.055);--card2:rgba(255,255,255,.07);--line:rgba(255,255,255,.09);--acc:#38bdf8}
   body{background:radial-gradient(1200px 600px at 50% -200px,#0e3a5c 0%,#06121c 60%) fixed;padding:16px 14px 60px}
-  header{position:sticky;top:0;z-index:5;padding:10px 0;margin:-16px 0 10px;background:linear-gradient(#06121cee,#06121c00)}
+  header{position:sticky;top:0;z-index:5;padding:12px 14px;margin:-16px -14px 10px;background:rgba(6,18,28,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  #chart svg{max-height:260px}
   h1{font-size:24px;letter-spacing:-.02em}
   .card{background:var(--card);border:1px solid var(--line);backdrop-filter:blur(8px);border-radius:20px;padding:18px}
   .card h2{font-size:12px;letter-spacing:.12em}
@@ -714,6 +715,7 @@ function render(dados){
 }
 
 async function carregar(){
+  if(typeof ultima!=="undefined") ultima = Date.now();
   $("msg").hidden = false; $("msg").textContent = "A carregar…";
   try{
     const d = await obterDados(estado.loc);
@@ -787,6 +789,11 @@ $("btnGps").onclick = () => {
 
 preencherLocais();
 carregar();
+// atualiza sozinho: a cada 30 min e quando se volta à app
+let ultima = Date.now();
+const talvez = () => { if(Date.now()-ultima > 30*60000){ ultima = Date.now(); carregar(); } };
+setInterval(talvez, 60000);
+document.addEventListener("visibilitychange", () => { if(!document.hidden) talvez(); });
 </script>
 </body>
 </html>
