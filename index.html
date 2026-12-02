@@ -7,6 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Pesca Aveiro</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎣</text></svg>">
 <style>
   :root{
@@ -98,6 +100,20 @@
   .tides div{border-color:var(--line)}
   .days .d{border-color:var(--line)}
   .big{font-size:52px;letter-spacing:-.03em}
+  [hidden]{display:none!important}
+  .form{margin-top:12px}
+  .form .prim{width:100%}
+  .form label{display:block;font-size:13px;color:var(--mut);margin-bottom:8px}
+  .form input,.form select{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;color:var(--txt);background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .form select option{background:#0b1c2b}
+  .prim{background:var(--acc)!important;color:#04202f!important;font-weight:700;border:none!important;padding:12px 14px}
+  .acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .acts > *{flex:1}
+  .btn{display:inline-block;text-align:center;text-decoration:none;color:var(--txt);background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;font-size:16px}
+  .chk{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+  .chk input{width:20px;height:20px;accent-color:var(--acc)}
+  .chk input:checked + span{text-decoration:line-through;opacity:.5}
+  .days .d.best{background:linear-gradient(90deg,#3ecf8e22,transparent);border-radius:12px;padding-left:8px}
 </style>
 </head>
 <body>
@@ -123,6 +139,7 @@
 
 <div id="msg">A carregar…</div>
 <div id="app" hidden>
+  <div id="avisos"></div>
   <div id="veredito"></div>
   <div id="alerta"></div>
 
@@ -181,6 +198,19 @@
   </div>
 
   <div class="card">
+    <h2>Diário de pesca</h2>
+    <button id="btnDiario" class="prim" style="width:100%">📒 Registar captura</button>
+    <div id="fDiario" class="form" hidden></div>
+    <div id="listaDiario" style="margin-top:12px"></div>
+    <div class="acts" style="margin-top:12px"><button id="btnExp">💾 Guardar cópia</button><label class="btn">📂 Importar<input id="fImp" type="file" accept=".json,application/json" hidden></label></div>
+  </div>
+
+  <div class="card">
+    <h2>O que levar</h2>
+    <div id="levar"></div>
+  </div>
+
+  <div class="card">
     <h2>Guia de peixes</h2>
     <div id="guia"></div>
   </div>
@@ -191,7 +221,8 @@
   </div>
 </div>
 
-<div class="foot">Dados: Open-Meteo · Não serve para navegação</div>
+<button id="btnInstalar" class="prim" hidden style="width:100%;margin-top:12px">📲 Instalar no telemóvel</button>
+<div class="foot">Dados: Open-Meteo e IPMA · Não serve para navegação</div>
 
 <script>
 const LOCAIS_BASE = [
@@ -272,11 +303,11 @@ function fase_lua(date){
 async function obterDados(loc){
   const w = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}`
     + `&hourly=pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,precipitation`
-    + `&daily=sunrise,sunset&timezone=auto&past_days=3&forecast_days=5&wind_speed_unit=kmh`;
+    + `&daily=sunrise,sunset&timezone=auto&past_days=3&forecast_days=8&wind_speed_unit=kmh`;
   // ponto ligeiramente para o mar, para o modelo de ondas ter dados
   const m = `https://marine-api.open-meteo.com/v1/marine?latitude=${loc.lat}&longitude=${(loc.lon-0.03).toFixed(3)}`
     + `&hourly=wave_height,wave_period,wave_direction,sea_level_height_msl,sea_surface_temperature`
-    + `&timezone=auto&past_days=3&forecast_days=5`;
+    + `&timezone=auto&past_days=3&forecast_days=8`;
   const [rw, rm] = await Promise.all([fetch(w), fetch(m)]);
   if(!rw.ok) throw new Error("Erro meteo "+rw.status);
   const W = await rw.json();
@@ -352,6 +383,9 @@ function avaliar(rows, i, M, daily){
   if(pp){ pts += 1; razoes.push([true,"Perto da preia-mar (2h antes/depois) — a melhor altura"]); }
   else if(enc===true){ pts += .5; razoes.push([true,"Maré a encher"]); }
   else if(enc===false) razoes.push([false,"Maré a vazar"]);
+  const tm = tipoMare(r.d);
+  if(tm==="vivas"){ pts += .5; razoes.push([true,"Marés vivas — mais corrente, o peixe mexe-se mais"]); }
+  else if(tm==="mortas") razoes.push([false,"Marés mortas — pouca corrente"]);
   // luz
   const L = luz(rows, i, daily);
   if(L.crep){ pts += 1; razoes.push([true,"Nascer/pôr do sol"]); }
@@ -453,7 +487,7 @@ function peixesHora(rows, i, M, daily){
   if(sst==null){ for(let k=i;k>=Math.max(0,i-48);k--) if(rows[k].sst!=null){ sst=rows[k].sst; break; } }
   const quente = t => sst!=null ? sst >= t : (mes>=5 && mes<=11);
   const out = [];
-  const add = (k, sc, pq) => { if(sc>0) out.push({k, sc, pq}); };
+  const add = (k, sc, pq) => { const b = bonusDiario(k, rows, i, M, daily); if(b && sc>0){ sc += b; pq.push("📒 como nas tuas capturas"); } if(sc>0) out.push({k, sc, pq}); };
   if(wh!=null && wh >= 3) return [];
 
   { let sc=1, pq=[];
@@ -572,6 +606,7 @@ function render(dados){
   $("min48").textContent = min48.toFixed(0)+" hPa";
 
   const MR = mares(rows);
+  estado.dados = {rows, MR, daily, iNow}; estado.raw = dados;
   // cenário
   const c = classificar(rows, iNow), C = CENARIOS[c];
   let extra = "";
@@ -614,7 +649,16 @@ function render(dados){
       return `<div class="jan"><div style="font-weight:700;margin-bottom:6px">🐟 ${av.nivel==="bom"?"Ir ao":"Se for, ir ao"}:</div>` +
         pf.map(p=>{ const P = PEIXES[p.k]; return `<details class="pz"><summary><b>${P.e} ${P.n}</b> ${estrelas(p.sc)} <span class="sub">${p.pq.join(" · ")}</span></summary>
           <div>🎣 ${P.tec}</div><div>🪱 ${P.isco}</div><div>📍 ${P.onde}</div><div>📏 Mínimo: ${P.min}</div></details>`; }).join("") + `</div>`; })()}
-    <div class="jan">${jtxt}</div></div>`;
+    <div class="jan">${jtxt}</div>
+    <div class="acts"><button id="btnShare">📤 Enviar</button><a class="btn" href="${linkMapa(estado.loc)}" target="_blank" rel="noopener">🗺️ Ir para lá</a></div></div>`;
+  $("btnShare").onclick = () => {
+    const pf = nomesHora(rows, iNow, MR, daily);
+    let t = `🎣 ${estado.loc.n} — ${V[1].replace(/^\S+ /,"")} (nota ${nota}/10)\n`;
+    t += `Pressão ${r.p.toFixed(0)} hPa, ondas ${r.wh!=null?r.wh.toFixed(1)+" m":"—"}, vento ${r.ws.toFixed(0)} km/h ${dirTxt(r.wd)}\n`;
+    if(pf) t += `Peixe: ${pf}\n`;
+    if(J.length) t += `Melhores alturas: ` + J.slice(0,3).map(j=>`${quandoTxt(j.de)} ${hora(j.de)}–${hora(new Date(j.ate.getTime()+3600000))}`).join(", ");
+    partilhar(t);
+  };
 
   // alerta mar
   const nv = nivelMar(r.wh);
@@ -663,7 +707,10 @@ function render(dados){
   const proxM = MR.filter(m=>m.d>agora).slice(0,4);
   if(proxM.length){
     const enchendo = proxM[0].alta; // próxima é preia-mar → está a encher
-    $("mareAgora").innerHTML = enchendo ? "🌊 Maré a <span style='color:var(--ok)'>ENCHER</span>" : "🌊 Maré a <span style='color:var(--warn)'>VAZAR</span>";
+    const tm = tipoMare(agora);
+    const amp = (()=>{ const p = proxM.slice(0,2); return p.length===2 ? Math.abs(p[0].h-p[1].h) : null; })();
+    $("mareAgora").innerHTML = (enchendo ? "🌊 Maré a <span style='color:var(--ok)'>ENCHER</span>" : "🌊 Maré a <span style='color:var(--warn)'>VAZAR</span>")
+      + `<div class="sub" style="font-weight:400;margin-top:2px">${tm==="vivas"?"🌕 Marés vivas — mais corrente (boas para robalo e dourada)":tm==="mortas"?"🌗 Marés mortas — pouca corrente":"Marés médias"}${amp?` · amplitude ~${amp.toFixed(1)} m`:""}</div>`;
     $("mares").innerHTML = proxM.map(m=>{
       const dia = m.d.toDateString()===agora.toDateString() ? "Hoje" : DIAS[m.d.getDay()];
       return `<div><span>${m.alta?"⬆️ Preia-mar":"⬇️ Baixa-mar"}</span><span>${dia} ${hora(m.d)}</span></div>`;
@@ -680,8 +727,8 @@ function render(dados){
   $("por").textContent = hora(new Date(daily.sunset[di]));
 
   // próximos dias
-  let html = "";
-  for(let n=0;n<4;n++){
+  let html = "", diasInfo = [];
+  for(let n=0;n<7;n++){
     const base = new Date(agora); base.setDate(base.getDate()+n);
     const ds = `${base.getFullYear()}-${pad(base.getMonth()+1)}-${pad(base.getDate())}`;
     const idxs = rows.map((r,i)=>r.t.startsWith(ds)?i:-1).filter(i=>i>=0);
@@ -697,8 +744,9 @@ function render(dados){
     let melhor = null;
     idxs.forEach(i=>{ if(n===0 && i<iNow) return; const a=avaliar(rows,i,MR,daily); if(!melhor||a.pts>melhor.pts) melhor={pts:a.pts,nivel:a.nivel,d:rows[i].d,i}; });
     const mtxt = !melhor ? "" : melhor.nivel==="bom" ? `🟢 melhor às ${hora(melhor.d)}` : melhor.nivel==="razoavel" ? `🟡 razoável às ${hora(melhor.d)}` : melhor.nivel==="nao" ? "🔴 mar perigoso" : "⚪ fraco";
-    html += `<div class="d">
-      <div><b>${nome}</b><div class="sub">${fase_lua(base).split(" ")[0]}</div></div>
+    diasInfo.push(melhor ? melhor.pts : -9);
+    html += `<div class="d" data-n="${diasInfo.length-1}">
+      <div><b>${nome}</b><span class="coroa"></span><div class="sub">${fase_lua(base).split(" ")[0]}</div></div>
       <div><span class="pill" style="background:${CC.cor}33;color:${CC.cor}">${CC.emoji} ${CC.titulo.split(" — ")[0]}</span>
         <div class="sub">${Math.min(...ps).toFixed(0)}–${Math.max(...ps).toFixed(0)} hPa · ${mtxt}</div>
         ${melhor && (melhor.nivel==="bom"||melhor.nivel==="razoavel") && nomesHora(rows, melhor.i, MR, daily) ? `<div class="sub">🐟 ${nomesHora(rows, melhor.i, MR, daily)}</div>` : ""}</div>
@@ -706,6 +754,11 @@ function render(dados){
     </div>`;
   }
   $("dias").innerHTML = html;
+  { const mx = Math.max(...diasInfo); const k = diasInfo.indexOf(mx);
+    if(mx >= 3){ const el = $("dias").querySelector(`[data-n="${k}"]`); if(el){ el.classList.add("best"); el.querySelector(".coroa").textContent = " 👑"; } } }
+
+  listaLevar(rows, iNow, MR, daily);
+  mostrarDiario();
 
   $("guia").innerHTML = Object.values(PEIXES).map(P=>`<details class="pz"><summary><b>${P.e} ${P.n}</b> <span class="sub">mín. ${P.min.split(" —")[0]}</span></summary>
     <div>📆 <b>Época:</b> ${P.epoca}</div><div>📍 <b>Onde:</b> ${P.onde}</div><div>🎣 <b>Técnica:</b> ${P.tec}</div>
@@ -722,6 +775,7 @@ async function carregar(){
     const d = await obterDados(estado.loc);
     localStorage.setItem("pesca_cache", JSON.stringify({loc:estado.loc, d}));
     render(d);
+    avisosIPMA();
   }catch(e){
     const c = JSON.parse(localStorage.getItem("pesca_cache")||"null");
     if(c && c.loc.n===estado.loc.n){
@@ -733,6 +787,224 @@ async function carregar(){
     }
   }
 }
+
+// =====================================================================
+// ---------- marés vivas / mortas ----------
+function idadeLua(date){
+  const sin = 29.530588853, ref = Date.UTC(2000,0,6,18,14);
+  return (((date - ref)/86400000) % sin + sin) % sin;
+}
+function tipoMare(date){
+  const a = idadeLua(date);
+  const dist = x => Math.min(Math.abs(a-x), 29.53-Math.abs(a-x));
+  if(dist(0) <= 2 || dist(14.77) <= 2) return "vivas";
+  if(dist(7.38) <= 2 || dist(22.15) <= 2) return "mortas";
+  return "";
+}
+
+// ---------- estado da maré / luz para o diário ----------
+function mareTxt(rows, i, M){
+  if(pertoPreia(rows, i, M)) return "preia";
+  const e = enchendo(rows, i, M);
+  return e===true ? "encher" : e===false ? "vazar" : "";
+}
+function luzTxt(rows, i, daily){
+  const L = luz(rows, i, daily);
+  return L.crep ? "crep" : L.noite ? "noite" : "dia";
+}
+const MARE_N = {preia:"perto da preia-mar", encher:"maré a encher", vazar:"maré a vazar", "":"—"};
+const LUZ_N = {dia:"de dia", crep:"ao nascer/pôr do sol", noite:"de noite"};
+
+// ---------- diário ----------
+let DIARIO = JSON.parse(localStorage.getItem("pesca_diario") || "[]");
+const guardarDiario = () => localStorage.setItem("pesca_diario", JSON.stringify(DIARIO));
+const nomePeixe = k => PEIXES[k] ? PEIXES[k].n : k;
+const moda = arr => { const c={}; arr.filter(Boolean).forEach(v=>c[v]=(c[v]||0)+1); const e=Object.entries(c).sort((a,b)=>b[1]-a[1])[0]; return e ? e[0] : null; };
+
+// o que a app aprendeu com as capturas de um peixe
+function aprendido(k){
+  const E = DIARIO.filter(e=>e.peixe===k && e.cond);
+  if(E.length < 3) return null;
+  const whs = E.map(e=>e.cond.wh).filter(v=>v!=null);
+  return { n:E.length,
+    wh: whs.length ? whs.reduce((a,b)=>a+b,0)/whs.length : null,
+    mare: moda(E.map(e=>e.cond.mare)), luz: moda(E.map(e=>e.cond.luz)),
+    isco: moda(E.map(e=>e.isco)), loc: moda(E.map(e=>e.loc)), cen: moda(E.map(e=>e.cond.cen)) };
+}
+// bónus por parecença com capturas anteriores (usado em peixesHora)
+function bonusDiario(k, rows, i, M, daily){
+  const A = aprendido(k); if(!A) return 0;
+  let b = 0;
+  if(A.wh!=null && rows[i].wh!=null && Math.abs(rows[i].wh - A.wh) <= 0.6) b += .25;
+  if(A.mare && A.mare === mareTxt(rows, i, M)) b += .25;
+  if(A.luz && A.luz === luzTxt(rows, i, daily)) b += .25;
+  if(A.cen && A.cen === classificar(rows, i)) b += .25;
+  return b >= .5 ? b : 0;
+}
+
+function condicoesEm(date){
+  const S = estado.dados; if(!S) return null;
+  const {rows, MR, daily} = S;
+  let best = -1, dmin = Infinity;
+  rows.forEach((r,i)=>{ const d = Math.abs(r.d - date); if(d < dmin){ dmin = d; best = i; } });
+  if(best < 0 || dmin > 2*3600000) return null;
+  const r = rows[best];
+  return { p:r.p, cen:classificar(rows,best), wh:r.wh, wp:r.wp, ws:r.ws, wd:r.wd, sst:r.sst,
+    mare:mareTxt(rows,best,MR), luz:luzTxt(rows,best,daily), lua:tipoMare(date) };
+}
+
+function formDiario(){
+  const f = $("fDiario");
+  f.hidden = !f.hidden; if(f.hidden) return;
+  const agora = new Date(); agora.setSeconds(0,0);
+  const iso = new Date(agora - agora.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  f.innerHTML = `
+    <label>Peixe<select id="dPeixe">${Object.entries(PEIXES).map(([k,P])=>`<option value="${k}">${P.n}</option>`).join("")}<option value="Outro">Outro…</option></select></label>
+    <input id="dOutro" placeholder="Qual peixe?" hidden>
+    <div class="grid">
+      <label>Quantos<input id="dQtd" type="number" min="1" value="1" inputmode="numeric"></label>
+      <label>Maior (cm)<input id="dCm" type="number" min="0" inputmode="numeric" placeholder="ex: 40"></label>
+    </div>
+    <label>Isco<select id="dIsco">${["Amêijoa branca","Casulo","Minhoca","Sardinha","Caranguejo","Mexilhão","Choco/lula","Ganso","Bibi","Lingueirão","Amostra/vinil","Outro"].map(x=>`<option>${x}</option>`).join("")}</select></label>
+    <label>Quando<input id="dData" type="datetime-local" value="${iso}"></label>
+    <label>Local<select id="dLoc">${LOCAIS.map(l=>`<option ${l.n===estado.loc.n?"selected":""}>${l.n}</option>`).join("")}</select></label>
+    <label>Notas<input id="dNotas" placeholder="ex: na vala junto ao molhe"></label>
+    <div class="sub" id="dAviso" style="margin:4px 0 8px"></div>
+    <button id="dGuardar" class="prim">Guardar captura</button>`;
+  $("dPeixe").onchange = () => $("dOutro").hidden = $("dPeixe").value!=="Outro";
+  const avisa = () => {
+    const outroLoc = $("dLoc").value !== estado.loc.n;
+    const c = outroLoc ? null : condicoesEm(new Date($("dData").value));
+    $("dAviso").textContent = outroLoc ? "⚠️ Para gravar as condições, escolhe primeiro esse local no topo."
+      : c ? `✅ Vai gravar: ${c.p.toFixed(0)} hPa, ondas ${c.wh!=null?c.wh.toFixed(1)+" m":"—"}, ${MARE_N[c.mare]}, ${LUZ_N[c.luz]}`
+      : "⚠️ Sem dados para essa hora (só os últimos 3 dias). Grava-se sem condições.";
+  };
+  $("dData").onchange = avisa; $("dLoc").onchange = avisa; avisa();
+  $("dGuardar").onclick = () => {
+    const quando = new Date($("dData").value);
+    const peixe = $("dPeixe").value==="Outro" ? ($("dOutro").value.trim() || "Outro") : $("dPeixe").value;
+    const loc = $("dLoc").value;
+    DIARIO.unshift({ id:Date.now(), data:quando.toISOString(), peixe, loc,
+      qtd:+$("dQtd").value||1, cm:+$("dCm").value||null, isco:$("dIsco").value, notas:$("dNotas").value.trim(),
+      cond: loc===estado.loc.n ? condicoesEm(quando) : null });
+    guardarDiario(); f.hidden = true; mostrarDiario();
+    if(estado.dados) render(estado.raw);
+  };
+}
+
+function mostrarDiario(){
+  const tot = DIARIO.reduce((a,e)=>a+(e.qtd||1),0);
+  // aprendizagem
+  const ks = [...new Set(DIARIO.map(e=>e.peixe))];
+  const ap = ks.map(k=>[k, aprendido(k)]).filter(x=>x[1]);
+  let h = "";
+  if(DIARIO.length){
+    h += `<div class="sub" style="margin-bottom:8px">${tot} peixe${tot>1?"s":""} em ${DIARIO.length} registo${DIARIO.length>1?"s":""}</div>`;
+    if(ap.length){
+      h += `<div style="font-weight:700;margin:6px 0">🧠 O que funciona para ti</div>`;
+      h += ap.map(([k,A])=>`<div class="dica"><span>${PEIXES[k]?.e||"🐟"}</span><span><b>${nomePeixe(k)}</b> (${A.n}x): ${MARE_N[A.mare]||""}, ${LUZ_N[A.luz]||""}${A.wh!=null?`, ondas ~${A.wh.toFixed(1)} m`:""}${A.isco?`, com ${A.isco.toLowerCase()}`:""}${A.loc?` — mais na ${A.loc}`:""}.</span></div>`).join("");
+    } else h += `<div class="sub">Com 3 capturas do mesmo peixe a app começa a aprender o que funciona para ti.</div>`;
+    h += `<div style="font-weight:700;margin:12px 0 4px">Últimos registos</div>`;
+    h += DIARIO.slice(0,15).map(e=>{ const d=new Date(e.data), c=e.cond;
+      return `<div class="li"><span><b>${e.qtd>1?e.qtd+"× ":""}${nomePeixe(e.peixe)}</b>${e.cm?` ${e.cm} cm`:""} <span class="sub">· ${e.isco}</span>
+        <div class="sub">${d.getDate()}/${d.getMonth()+1} ${hora(d)} · ${e.loc}${c?` · ${c.wh!=null?c.wh.toFixed(1)+" m · ":""}${MARE_N[c.mare]}`:""}${e.notas?` · ${e.notas}`:""}</div></span>
+        <button data-id="${e.id}">🗑️</button></div>`; }).join("");
+  } else h = `<div class="sub">Ainda sem capturas. Carrega em “Registar captura” quando apanhares peixe — a app grava a pressão, o mar e a maré desse momento.</div>`;
+  $("listaDiario").innerHTML = h;
+  $("listaDiario").querySelectorAll("button[data-id]").forEach(b=>b.onclick=()=>{
+    if(!confirm("Apagar este registo?")) return;
+    DIARIO = DIARIO.filter(e=>e.id!=b.dataset.id); guardarDiario(); mostrarDiario();
+  });
+}
+
+function exportar(){
+  const blob = new Blob([JSON.stringify({locais:LOCAIS, diario:DIARIO}, null, 1)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `pesca-copia-${new Date().toISOString().slice(0,10)}.json`; a.click();
+}
+function importar(file){
+  const fr = new FileReader();
+  fr.onload = () => { try{
+    const j = JSON.parse(fr.result);
+    if(Array.isArray(j.diario)){ const ids = new Set(DIARIO.map(e=>e.id)); DIARIO = DIARIO.concat(j.diario.filter(e=>!ids.has(e.id))).sort((a,b)=>new Date(b.data)-new Date(a.data)); guardarDiario(); }
+    if(Array.isArray(j.locais)){ j.locais.forEach(l=>{ if(!LOCAIS.some(x=>x.n===l.n)) LOCAIS.push(l); }); guardarLocais(); preencherLocais(); }
+    mostrarDiario(); alert("Cópia importada ✅");
+  }catch(e){ alert("Ficheiro inválido"); } };
+  fr.readAsText(file);
+}
+
+// ---------- avisos IPMA ----------
+function areaIPMA(lat, lon){
+  if(lat >= 41.65) return ["VCT","Viana do Castelo"];
+  if(lat >= 41.45) return ["BRG","Braga"];
+  if(lat >= 41.02) return ["PTO","Porto"];
+  if(lat >= 40.50) return ["AVR","Aveiro"];
+  if(lat >= 39.98) return ["CBR","Coimbra"];
+  if(lat >= 39.25) return ["LRA","Leiria"];
+  if(lat >= 38.66) return ["LSB","Lisboa"];
+  if(lat >= 37.85) return ["STB","Setúbal"];
+  if(lat >= 37.30 && lon < -8.6) return ["BJA","Beja"];
+  return ["FAR","Faro"];
+}
+async function avisosIPMA(){
+  const el = $("avisos"); el.innerHTML = "";
+  try{
+    const r = await fetch("https://api.ipma.pt/open-data/forecast/warnings/warnings_www.json");
+    if(!r.ok) return;
+    const W = await r.json();
+    const [id, nome] = areaIPMA(estado.loc.lat, estado.loc.lon);
+    const agora = new Date();
+    const tipos = /agita|vento|nevoeiro|precip|trovo|costeir/i;
+    const cor = {yellow:"#f5b942", orange:"#ff8c42", red:"#ff4d4d"};
+    const nivelN = {yellow:"Amarelo", orange:"Laranja", red:"Vermelho"};
+    const A = W.filter(w=>w.idAreaAviso===id && w.awarenessLevelID!=="green" && cor[w.awarenessLevelID]
+      && tipos.test(w.awarenessTypeName||"") && new Date(w.endTime) > agora)
+      .sort((a,b)=>new Date(a.startTime)-new Date(b.startTime));
+    if(!A.length) return;
+    el.innerHTML = A.slice(0,4).map(w=>{ const ini=new Date(w.startTime), fim=new Date(w.endTime);
+      return `<div class="alert" style="background:${cor[w.awarenessLevelID]}22;border:1px solid ${cor[w.awarenessLevelID]}">
+        ⚠️ Aviso <b style="color:${cor[w.awarenessLevelID]}">${nivelN[w.awarenessLevelID]}</b> — ${w.awarenessTypeName} (${nome})
+        <div class="sub" style="font-weight:400">${quandoTxt(ini)} ${hora(ini)} até ${quandoTxt(fim)} ${hora(fim)}${w.text?` · ${w.text}`:""}</div></div>`; }).join("")
+      + `<div class="sub" style="margin:-4px 0 10px">Fonte: IPMA</div>`;
+  }catch(e){ /* sem avisos se a API não responder */ }
+}
+
+// ---------- o que levar ----------
+function listaLevar(rows, iNow, MR, daily){
+  const r = rows[iNow], pf = peixesHora(rows, iNow, MR, daily).filter(p=>p.sc>=2).slice(0,3);
+  const J = janelas(rows, iNow, iNow+24, MR, daily);
+  const vaiEscuro = J.some(j=>{ for(let t=+j.de; t<=+j.ate; t+=3600000){ const i=rows.findIndex(x=>+x.d===t); if(i>=0 && luzTxt(rows,i,daily)!=="dia") return true; } return false; }) || luzTxt(rows,iNow,daily)!=="dia";
+  const L = [];
+  const iscos = new Set();
+  pf.forEach(p=>PEIXES[p.k].isco.split(/[,.]/)[0] && PEIXES[p.k].isco.split(",").slice(0,3).forEach(x=>iscos.add(x.replace(/Spinning:.*/,"").trim())));
+  iscos.forEach(x=>x && L.push(["🪱", `Isco: ${x}`]));
+  if(pf.some(p=>p.k==="robalo")) L.push(["🎣","Amostras para robalo (minnow / vinil)"]);
+  L.push(["🧵","Linha elástica para atar o isco"]);
+  L.push(r.wh!=null && r.wh>=1.5 ? ["⚓","Chumbadas de garras"] : ["⚖️","Chumbadas leves"]);
+  L.push(["🪝","Estralhos e anzóis de reserva"]);
+  if(vaiEscuro){ L.push(["✨","Starlights"]); L.push(["🔦","Frontal (luz vermelha)"]); }
+  if(rows.slice(iNow,iNow+6).some(x=>(x.pr||0)>0.3)) L.push(["🧥","Impermeável — vai chover"]);
+  if(r.ta < 12 || vaiEscuro) L.push(["🧤","Roupa quente"]);
+  L.push(["📏","Régua (tamanhos mínimos)"]);
+  L.push(["🧊","Geleira e gelo"]);
+  L.push(["✂️","Alicate e faca"]);
+  L.push(["🪪","Licença de pesca lúdica"]);
+  L.push(["🔋","Telemóvel carregado"]);
+  const chave = "pesca_levar_" + new Date().toISOString().slice(0,10);
+  const feito = JSON.parse(localStorage.getItem(chave) || "{}");
+  $("levar").innerHTML = L.map(([e,t],i)=>`<label class="chk"><input type="checkbox" data-t="${t}" ${feito[t]?"checked":""}><span>${e} ${t}</span></label>`).join("")
+    + `<button id="limpaLevar" style="margin-top:8px;font-size:14px">Desmarcar tudo</button>`;
+  $("levar").querySelectorAll("input").forEach(c=>c.onchange=()=>{ feito[c.dataset.t]=c.checked; localStorage.setItem(chave, JSON.stringify(feito)); });
+  $("limpaLevar").onclick = () => { localStorage.removeItem(chave); listaLevar(rows, iNow, MR, daily); };
+}
+
+// ---------- partilhar / mapa ----------
+function partilhar(txt){
+  if(navigator.share) navigator.share({text:txt}).catch(()=>{});
+  else window.open("https://wa.me/?text="+encodeURIComponent(txt), "_blank");
+}
+const linkMapa = l => `https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lon}`;
+// =====================================================================
 
 // ---------- UI ----------
 function escolher(l){
@@ -746,8 +1018,8 @@ function preencherLocais(){
   $("chips").querySelectorAll(".chip[data-i]").forEach(b=>b.onclick=()=>escolher(LOCAIS[+b.dataset.i]));
   $("btnAdd").onclick = () => { $("painel").hidden = !$("painel").hidden; if(!$("painel").hidden) $("pesq").focus(); };
   const on = $("chips").querySelector(".on"); if(on && on.scrollIntoView) on.scrollIntoView({inline:"center",block:"nearest"});
-  $("listaLocais").innerHTML = LOCAIS.map((l,i)=>`<div class="li"><span>${l.n}</span><button data-i="${i}">🗑️</button></div>`).join("");
-  $("listaLocais").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+  $("listaLocais").innerHTML = LOCAIS.map((l,i)=>`<div class="li"><span>${l.n}</span><span><a class="btn" href="${linkMapa(l)}" target="_blank" rel="noopener">🗺️</a> <button data-i="${i}">🗑️</button></span></div>`).join("");
+  $("listaLocais").querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>{
     const l = LOCAIS[+b.dataset.i];
     if(LOCAIS.length===1) return alert("Tem de ficar pelo menos um local.");
     if(!confirm(`Apagar "${l.n}"?`)) return;
@@ -787,6 +1059,17 @@ $("btnGps").onclick = () => {
     adicionar({n, lat:+p.coords.latitude.toFixed(3), lon:+p.coords.longitude.toFixed(3)});
   }, ()=>alert("Não foi possível obter a localização"), {enableHighAccuracy:true, timeout:15000});
 };
+
+$("btnDiario").onclick = formDiario;
+$("btnExp").onclick = exportar;
+$("fImp").onchange = e => { if(e.target.files[0]) importar(e.target.files[0]); e.target.value=""; };
+mostrarDiario();
+
+// instalar como app
+if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
+let pedidoInstalar = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); pedidoInstalar = e; $("btnInstalar").hidden = false; });
+$("btnInstalar").onclick = async () => { if(!pedidoInstalar) return; pedidoInstalar.prompt(); await pedidoInstalar.userChoice; pedidoInstalar = null; $("btnInstalar").hidden = true; };
 
 preencherLocais();
 carregar();
