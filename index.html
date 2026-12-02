@@ -44,7 +44,7 @@
   .days .d{display:grid;grid-template-columns:70px 1fr auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #22486a}
   .days .d:last-child{border:none}
   .pill{display:inline-block;padding:3px 9px;border-radius:20px;font-size:13px;font-weight:600}
-  svg text{fill:var(--mut);font-size:11px}
+  svg text{fill:var(--mut);font-size:19px}
   .foot{color:var(--mut);font-size:12px;text-align:center;margin-top:16px}
   .ver{border-radius:16px;padding:18px;margin-bottom:12px;border:2px solid}
   .ver .t{font-size:28px;font-weight:800;line-height:1.1}
@@ -65,6 +65,38 @@
   .pz[open] summary::after{content:" ▴"}
   .pz div{font-size:15px;padding:3px 0 0 4px}
   #msg{text-align:center;color:var(--mut);padding:30px 0}
+
+  /* ===== tema novo ===== */
+  :root{--bg:#06121c;--card:rgba(255,255,255,.055);--card2:rgba(255,255,255,.07);--line:rgba(255,255,255,.09);--acc:#38bdf8}
+  body{background:radial-gradient(1200px 600px at 50% -200px,#0e3a5c 0%,#06121c 60%) fixed;padding:16px 14px 60px}
+  header{position:sticky;top:0;z-index:5;padding:10px 0;margin:-16px 0 10px;background:linear-gradient(#06121cee,#06121c00)}
+  h1{font-size:24px;letter-spacing:-.02em}
+  .card{background:var(--card);border:1px solid var(--line);backdrop-filter:blur(8px);border-radius:20px;padding:18px}
+  .card h2{font-size:12px;letter-spacing:.12em}
+  .stat{background:var(--card2);border:1px solid var(--line);border-radius:14px}
+  .stat .v{font-size:21px}
+  select,button{background:var(--card2);border:1px solid var(--line)}
+  button:active{transform:scale(.96)}
+  #btnRef{width:46px;height:46px;border-radius:14px;font-size:20px}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none;margin-bottom:4px}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;padding:9px 14px;border-radius:999px;background:var(--card2);border:1px solid var(--line);font-size:15px;white-space:nowrap}
+  .chip.on{background:var(--acc);color:#04202f;border-color:var(--acc);font-weight:700}
+  .chip.add{color:var(--acc)}
+  .ver{border-radius:22px;padding:20px;border:1px solid;position:relative;overflow:hidden}
+  .ver .top{display:flex;align-items:center;gap:16px}
+  .ring{flex:0 0 86px;height:86px;border-radius:50%;display:grid;place-items:center;position:relative}
+  .ring b{font-size:30px;line-height:1}
+  .ring small{display:block;font-size:11px;color:var(--mut);text-align:center}
+  .ver .t{font-size:25px}
+  .ver li{display:flex;gap:8px}
+  .seta{display:inline-block;transition:transform .3s}
+  .dica{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+  .dica:last-child{border:none}
+  .dica span:first-child{font-size:20px;flex:0 0 26px}
+  .tides div{border-color:var(--line)}
+  .days .d{border-color:var(--line)}
+  .big{font-size:52px;letter-spacing:-.03em}
 </style>
 </head>
 <body>
@@ -77,10 +109,7 @@
   <button id="btnRef" title="Atualizar">⟳</button>
 </header>
 
-<div class="row">
-  <select id="loc"></select>
-  <button id="btnAdd" title="Gerir locais">➕</button>
-</div>
+<div class="chips" id="chips"></div>
 
 <div id="painel" hidden>
   <h2 style="font-size:14px;color:var(--mut);margin-bottom:8px">ADICIONAR LOCAL</h2>
@@ -116,6 +145,11 @@
   </div>
 
   <div class="card">
+    <h2>Dicas para agora</h2>
+    <div id="dicas"></div>
+  </div>
+
+  <div class="card">
     <h2>Mar e vento</h2>
     <div class="grid">
       <div class="stat"><div class="l">Ondulação</div><div class="v" id="onda">—</div></div>
@@ -132,6 +166,7 @@
   <div class="card">
     <h2>Marés (aproximado)</h2>
     <div id="mareAgora" style="margin-bottom:8px;font-weight:600"></div>
+    <div id="mareGraf"></div>
     <div class="tides" id="mares"></div>
     <div class="sub" style="margin-top:8px">Horas estimadas pelo modelo. Confirmar com a tabela de marés da Capitania.</div>
   </div>
@@ -214,7 +249,7 @@ let estado = { loc: JSON.parse(localStorage.getItem("pesca_loc") || "null") || L
 const pad = n => String(n).padStart(2,"0");
 const hora = d => pad(d.getHours())+":"+pad(d.getMinutes());
 const DIAS = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
-const sinal = v => (v>0?"+":"")+v.toFixed(1);
+const sinal = v => { const t=v.toFixed(1); return t==="-0.0"||t==="0.0" ? "0.0" : (v>0?"+":"")+t; };
 function dirTxt(g){
   if(g==null) return "";
   return ["N","NE","E","SE","S","SO","O","NO"][Math.round(g/45)%8];
@@ -311,8 +346,9 @@ function avaliar(rows, i, M, daily){
   // chuva
   if((r.pr||0) > 2){ pts -= 1; razoes.push([false,"Chuva forte"]); }
   // maré
-  const enc = enchendo(rows, i, M);
-  if(enc===true){ pts += 1; razoes.push([true,"Maré a encher"]); }
+  const enc = enchendo(rows, i, M), pp = pertoPreia(rows, i, M);
+  if(pp){ pts += 1; razoes.push([true,"Perto da preia-mar (2h antes/depois) — a melhor altura"]); }
+  else if(enc===true){ pts += .5; razoes.push([true,"Maré a encher"]); }
   else if(enc===false) razoes.push([false,"Maré a vazar"]);
   // luz
   const L = luz(rows, i, daily);
@@ -323,7 +359,7 @@ function avaliar(rows, i, M, daily){
   // peixe
   const pf = peixesHora(rows, i, M, daily);
   if(pf.length && pf[0].sc >= 3.5){ pts += 1; razoes.push([true, `Condições muito boas para ${PEIXES[pf[0].k].n.toLowerCase()}`]); }
-  const nivel = pts >= 4 ? "bom" : pts === 3 ? "razoavel" : "fraco";
+  const nivel = pts >= 4 ? "bom" : pts >= 3 ? "razoavel" : "fraco";
   return {nivel, pts, c, razoes};
 }
 
@@ -353,9 +389,9 @@ const PEIXES = {
     onde:"Praias com espuma, junto a pedras, molhes e à barra",
     tec:"Surfcasting com mar mexido, ou spinning junto às estruturas",
     isco:"Amêijoa branca, sardinha, tiras de choco/lula, minhoca, casulo, caranguejo. Spinning: minnow, amostras de superfície e vinis",
-    hora:"Nascer/pôr do sol e noite, maré a encher",
-    dica:"Gosta de água mexida e com espuma (1–2,5 m). Com o mar muito limpo e calmo, só à noite."},
-  sargo:{n:"Sargo", e:"🐠", min:"17 cm", epoca:"Todo o ano; muito bom no outono e no inverno",
+    hora:"Nascer/pôr do sol e noite, 2h antes e depois da preia-mar",
+    dica:"Fica muito ativo com mar mexido, água turva e rebentação forte — quando os outros peixes se afastam. Gosta de água mexida e com espuma (1–2,5 m). Com o mar muito limpo e calmo, só à noite."},
+  sargo:{n:"Sargo", e:"🐠", min:"17 cm", epoca:"Todo o ano; anda mais junto à costa no inverno",
     onde:"Pedras, molhes e espumeiros",
     tec:"Fundo ou boia, perto das pedras, com linha mais grossa",
     isco:"Amêijoa branca, casulo, minhoca, mexilhão, caranguejo, camarão",
@@ -369,8 +405,8 @@ const PEIXES = {
     dica:"Parecido com o robalo mas mais pequeno e com pintas. Anda em cardume."},
   dourada:{n:"Dourada", e:"🐟", min:"19 cm", epoca:"Maio a novembro (água acima de ~16 °C)",
     onde:"Praias perto da barra, canais e zonas de corrente",
-    tec:"Pesca ao fundo, chumbada leve, linha fina",
-    isco:"Amêijoa branca, caranguejo, mexilhão, casulo, ganso, camarão",
+    tec:"Pesca ao fundo, chumbada leve, linha de nylon fina (não multifilamento)",
+    isco:"Amêijoa branca, caranguejo, bibi (para as grandes), lingueirão, mexilhão, casulo, camarão",
     hora:"Maré a encher; de dia com alguma corrente, ou ao crepúsculo",
     dica:"Desconfiada com água muito limpa. No inverno é rara na praia."},
   ferreira:{n:"Ferreira", e:"🐠", min:"15 cm", epoca:"Verão e início do outono (água quente)",
@@ -399,6 +435,9 @@ function luz(rows, i, daily){
   const nas = new Date(daily.sunrise[di]), por = new Date(daily.sunset[di]);
   return { crep: Math.min(Math.abs(r.d-nas), Math.abs(r.d-por)) <= 90*60000, noite: r.d < nas || r.d > por };
 }
+function pertoPreia(rows, i, M){
+  return M.some(m=>m.alta && Math.abs(m.d - rows[i].d) <= 2*3600000);
+}
 function enchendo(rows, i, M){
   const p = M.find(m=>m.d > rows[i].d);
   return p ? p.alta : null;
@@ -406,7 +445,7 @@ function enchendo(rows, i, M){
 
 // pontua cada peixe para a hora i (quanto maior, melhor)
 function peixesHora(rows, i, M, daily){
-  const r = rows[i], c = classificar(rows, i), L = luz(rows, i, daily), enc = enchendo(rows, i, M);
+  const r = rows[i], c = classificar(rows, i), L = luz(rows, i, daily), enc = enchendo(rows, i, M) || pertoPreia(rows, i, M);
   const wh = r.wh, mes = r.d.getMonth()+1;
   let sst = r.sst;
   if(sst==null){ for(let k=i;k>=Math.max(0,i-48);k--) if(rows[k].sst!=null){ sst=rows[k].sst; break; } }
@@ -478,7 +517,7 @@ function mares(rows){
 function grafico(rows, iNow){
   const ini = Math.max(0,iNow-48), fim = Math.min(rows.length-1, iNow+72);
   const R = rows.slice(ini, fim+1);
-  const W=600, H=220, L=38, Rm=8, T=10, B=26;
+  const W=600, H=240, L=54, Rm=8, T=24, B=30;
   const ps = R.map(r=>r.p);
   let lo = Math.min(...ps, 1008)-2, hi = Math.max(...ps, 1024)+2;
   const x = i => L + i*(W-L-Rm)/(R.length-1);
@@ -500,6 +539,8 @@ function grafico(rows, iNow){
   });
   const pts = R.map((r,i)=>`${x(i).toFixed(1)},${y(r.p).toFixed(1)}`);
   const k = iNow-ini;
+  s += `<defs><linearGradient id="gp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38bdf8" stop-opacity=".35"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></linearGradient></defs>`;
+  s += `<polygon points="${x(0)},${H-B} ${pts.join(" ")} ${x(R.length-1)},${H-B}" fill="url(#gp)"/>`;
   s += `<polyline points="${pts.slice(0,k+1).join(" ")}" fill="none" stroke="#4fc3f7" stroke-width="3"/>`;
   s += `<polyline points="${pts.slice(k).join(" ")}" fill="none" stroke="#4fc3f7" stroke-width="3" stroke-dasharray="6 5" opacity=".75"/>`;
   s += `<line x1="${x(k)}" x2="${x(k)}" y1="${T}" y2="${H-B}" stroke="#eaf4fb" stroke-width="1.5"/>`;
@@ -556,9 +597,15 @@ function render(dados){
     jtxt += `<div style="margin-top:6px">📅 Próximas boas janelas:</div>` +
       prox.map(j=>`<div>• <b>${quandoTxt(j.de)}</b> ${hora(j.de)}–${hora(new Date(j.ate.getTime()+3600000))} <span class="sub">🐟 ${nomesHora(rows, j.i, MR, daily) || "—"}</span></div>`).join("");
   } else if(av.nivel!=="bom") jtxt += "📅 Não se vê nenhuma janela boa nos próximos 3 dias.";
-  $("veredito").innerHTML = `<div class="ver" style="border-color:${V[0]};background:${V[0]}1f">
-    <div class="t" style="color:${V[0]}">${V[1]}</div>
-    <div class="s">${V[2]}</div>
+  const nota = av.nivel==="nao" ? 0 : Math.max(0, Math.min(10, Math.round((av.pts+1)*10/7)));
+  $("veredito").innerHTML = `<div class="ver" style="border-color:${V[0]}66;background:linear-gradient(135deg,${V[0]}2a,${V[0]}08)">
+    <div class="top">
+      <div class="ring" style="background:conic-gradient(${V[0]} ${nota*36}deg, #ffffff14 0)">
+        <div style="position:absolute;inset:7px;border-radius:50%;background:#0b1c2b"></div>
+        <div style="position:relative"><b style="color:${V[0]}">${nota}</b><small>/10</small></div>
+      </div>
+      <div><div class="t" style="color:${V[0]}">${V[1].replace(/^\S+ /,"")}</div><div class="s">${V[2]}</div></div>
+    </div>
     <ul>${av.razoes.map(([ok,t])=>`<li>${ok?"✅":"❌"} ${t}</li>`).join("")}</ul>
     ${(()=>{ const pf = peixesHora(rows, iNow, MR, daily).filter(p=>p.sc>=2).slice(0,3);
       if(av.nivel==="nao" || !pf.length) return "";
@@ -574,10 +621,24 @@ function render(dados){
 
   $("chart").innerHTML = grafico(rows, iNow);
 
+  { const L = luz(rows, iNow, daily), D = [];
+    const top = peixesHora(rows, iNow, MR, daily)[0];
+    if(r.wh!=null && r.wh>=1.5) D.push(["⚓","Mar mexido: chumbada de garras para a montagem não rolar na rebentação."]);
+    else if(r.wh!=null && r.wh<0.8) D.push(["🪶","Mar calmo: chumbada leve e linha mais fina — o peixe está mais desconfiado."]);
+    if(r.wh!=null && r.wh>=1 && r.wh<=2.5) D.push(["🌊","Procurar as valas e os espumeiros: é onde o robalo e o sargo vêm comer."]);
+    if(L.noite || L.crep) D.push(["🔦","Levar starlights na ponta da cana para ver os toques no escuro, e lanterna de luz vermelha."]);
+    if(top && (top.k==="dourada"||top.k==="ferreira")) D.push(["🧵","Para a dourada, linha de nylon em vez de multifilamento: tem elasticidade e ela não larga o isco tão facilmente."]);
+    if(top && top.k==="robalo") D.push(["🐚","Robalo: amêijoa branca ou sardinha bem atada com linha elástica; caranguejo também é muito bom."]);
+    if(top && top.k==="sargo") D.push(["🐚","Sargo: amêijoa branca, casulo ou mexilhão, perto das pedras."]);
+    D.push(["🎯","Variar a distância dos lançamentos — muitas vezes o peixe está na 2.ª ou 3.ª vala."]);
+    if(r.ws>25) D.push(["💨",`Vento de ${dirTxt(r.wd)} forte: lançar mais baixo e usar mais peso.`]);
+    D.push(["🦺","Nunca virar as costas ao mar, sobretudo nas pedras e nos molhes."]);
+    $("dicas").innerHTML = D.map(([e,t])=>`<div class="dica"><span>${e}</span><span>${t}</span></div>`).join(""); }
+
   // mar e vento
   $("onda").textContent = r.wh!=null ? `${r.wh.toFixed(1)} m ${dirTxt(r.wv)}` : "—";
   $("periodo").textContent = r.wp!=null ? `${r.wp.toFixed(0)} s` : "—";
-  $("vento").textContent = `${r.ws.toFixed(0)} km/h ${dirTxt(r.wd)}`;
+  $("vento").innerHTML = `<span class="seta" style="transform:rotate(${(r.wd+180)%360}deg)">↑</span> ${r.ws.toFixed(0)} km/h ${dirTxt(r.wd)}`;
   $("rajada").textContent = `${r.wg.toFixed(0)} km/h`;
   $("agua").textContent = r.sst!=null ? `${r.sst.toFixed(1)} °C` : "—";
   $("ar").textContent = `${r.ta.toFixed(0)} °C`;
@@ -587,6 +648,16 @@ function render(dados){
 
   // marés
   const agora = new Date();
+  { const T = rows.slice(iNow-3, iNow+25).filter(r=>r.sl!=null);
+    if(T.length>5){
+      const W=600,H=130,lo=Math.min(...T.map(r=>r.sl)),hi=Math.max(...T.map(r=>r.sl));
+      const x=i=>i*W/(T.length-1), y=v=>8+(hi-v)*(H-28)/((hi-lo)||1);
+      const p=T.map((r,i)=>`${x(i).toFixed(1)},${y(r.sl).toFixed(1)}`).join(" ");
+      let g=`<svg viewBox="0 0 ${W} ${H}" width="100%"><polygon points="0,${H-20} ${p} ${W},${H-20}" fill="#38bdf833"/><polyline points="${p}" fill="none" stroke="#38bdf8" stroke-width="2.5"/>`;
+      const k=T.findIndex(r=>r===rows[iNow]); if(k>=0) g+=`<line x1="${x(k)}" x2="${x(k)}" y1="0" y2="${H-20}" stroke="#eaf4fb"/><text x="${x(k)}" y="${H-6}" text-anchor="middle" style="fill:#eaf4fb">agora</text>`;
+      T.forEach((r,i)=>{ if(r.d.getHours()%6===0) g+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle">${pad(r.d.getHours())}h</text>`; });
+      $("mareGraf").innerHTML = g+`</svg>`;
+    } else $("mareGraf").innerHTML = ""; }
   const proxM = MR.filter(m=>m.d>agora).slice(0,4);
   if(proxM.length){
     const enchendo = proxM[0].alta; // próxima é preia-mar → está a encher
@@ -667,8 +738,11 @@ function escolher(l){
   preencherLocais(); carregar();
 }
 function preencherLocais(){
-  $("loc").innerHTML = LOCAIS.map((l,i)=>`<option value="${i}" ${l.n===estado.loc.n?"selected":""}>${l.n}</option>`).join("");
-  $("loc").onchange = () => escolher(LOCAIS[+$("loc").value]);
+  $("chips").innerHTML = LOCAIS.map((l,i)=>`<button class="chip ${l.n===estado.loc.n?"on":""}" data-i="${i}">${l.n}</button>`).join("")
+    + `<button class="chip add" id="btnAdd">＋ Local</button>`;
+  $("chips").querySelectorAll(".chip[data-i]").forEach(b=>b.onclick=()=>escolher(LOCAIS[+b.dataset.i]));
+  $("btnAdd").onclick = () => { $("painel").hidden = !$("painel").hidden; if(!$("painel").hidden) $("pesq").focus(); };
+  const on = $("chips").querySelector(".on"); if(on && on.scrollIntoView) on.scrollIntoView({inline:"center",block:"nearest"});
   $("listaLocais").innerHTML = LOCAIS.map((l,i)=>`<div class="li"><span>${l.n}</span><button data-i="${i}">🗑️</button></div>`).join("");
   $("listaLocais").querySelectorAll("button").forEach(b=>b.onclick=()=>{
     const l = LOCAIS[+b.dataset.i];
@@ -684,7 +758,6 @@ function adicionar(l){
   $("painel").hidden = true; $("pesq").value = ""; $("resPesq").innerHTML = "";
   escolher(l);
 }
-$("btnAdd").onclick = () => $("painel").hidden = !$("painel").hidden;
 $("btnRef").onclick = carregar;
 async function pesquisar(){
   const q = $("pesq").value.trim(); if(!q) return;
