@@ -206,11 +206,6 @@
   </div>
 
   <div class="card">
-    <h2>O que levar</h2>
-    <div id="levar"></div>
-  </div>
-
-  <div class="card">
     <h2>Guia de peixes</h2>
     <div id="guia"></div>
   </div>
@@ -677,6 +672,7 @@ function render(dados){
     if(top && top.k==="robalo") D.push(["🐚","Robalo: amêijoa branca ou sardinha bem atada com linha elástica; caranguejo também é muito bom."]);
     if(top && top.k==="sargo") D.push(["🐚","Sargo: amêijoa branca, casulo ou mexilhão, perto das pedras."]);
     D.push(["🎯","Variar a distância dos lançamentos — muitas vezes o peixe está na 2.ª ou 3.ª vala."]);
+    if(rows.slice(iNow,iNow+6).some(x=>(x.pr||0)>0.3)) D.push(["🧥","Vai chover nas próximas horas — levar impermeável."]);
     if(r.ws>25) D.push(["💨",`Vento de ${dirTxt(r.wd)} forte: lançar mais baixo e usar mais peso.`]);
     D.push(["🦺","Nunca virar as costas ao mar, sobretudo nas pedras e nos molhes."]);
     $("dicas").innerHTML = D.map(([e,t])=>`<div class="dica"><span>${e}</span><span>${t}</span></div>`).join(""); }
@@ -757,7 +753,6 @@ function render(dados){
   { const mx = Math.max(...diasInfo); const k = diasInfo.indexOf(mx);
     if(mx >= 3){ const el = $("dias").querySelector(`[data-n="${k}"]`); if(el){ el.classList.add("best"); el.querySelector(".coroa").textContent = " 👑"; } } }
 
-  listaLevar(rows, iNow, MR, daily);
   mostrarDiario();
 
   $("guia").innerHTML = Object.values(PEIXES).map(P=>`<details class="pz"><summary><b>${P.e} ${P.n}</b> <span class="sub">mín. ${P.min.split(" —")[0]}</span></summary>
@@ -975,10 +970,9 @@ function listaLevar(rows, iNow, MR, daily){
   const J = janelas(rows, iNow, iNow+24, MR, daily);
   const vaiEscuro = J.some(j=>{ for(let t=+j.de; t<=+j.ate; t+=3600000){ const i=rows.findIndex(x=>+x.d===t); if(i>=0 && luzTxt(rows,i,daily)!=="dia") return true; } return false; }) || luzTxt(rows,iNow,daily)!=="dia";
   const L = [];
-  const iscos = new Set();
-  pf.forEach(p=>PEIXES[p.k].isco.split(/[,.]/)[0] && PEIXES[p.k].isco.split(",").slice(0,3).forEach(x=>iscos.add(x.replace(/Spinning:.*/,"").trim())));
-  iscos.forEach(x=>x && L.push(["🪱", `Isco: ${x}`]));
-  if(pf.some(p=>p.k==="robalo")) L.push(["🎣","Amostras para robalo (minnow / vinil)"]);
+  // um só isco: o que ele mais usa no diário, senão amêijoa branca
+  const isco = moda(DIARIO.map(e=>e.isco)) || "Amêijoa branca";
+  L.push(["🐚", `Isco: ${isco} (fresca)`]);
   L.push(["🧵","Linha elástica para atar o isco"]);
   L.push(r.wh!=null && r.wh>=1.5 ? ["⚓","Chumbadas de garras"] : ["⚖️","Chumbadas leves"]);
   L.push(["🪝","Estralhos e anzóis de reserva"]);
