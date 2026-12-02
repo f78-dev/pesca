@@ -352,15 +352,15 @@ const PEIXES = {
   robalo:{n:"Robalo", e:"🐟", min:"36 cm", epoca:"Todo o ano; melhor do outono à primavera",
     onde:"Praias com espuma, junto a pedras, molhes e à barra",
     tec:"Surfcasting com mar mexido, ou spinning junto às estruturas",
-    isco:"Sardinha, tiras de choco/lula, minhoca, casulo, caranguejo. Spinning: minnow, amostras de superfície e vinis",
+    isco:"Amêijoa branca, sardinha, tiras de choco/lula, minhoca, casulo, caranguejo. Spinning: minnow, amostras de superfície e vinis",
     hora:"Nascer/pôr do sol e noite, maré a encher",
     dica:"Gosta de água mexida e com espuma (1–2,5 m). Com o mar muito limpo e calmo, só à noite."},
   sargo:{n:"Sargo", e:"🐠", min:"17 cm", epoca:"Todo o ano; muito bom no outono e no inverno",
     onde:"Pedras, molhes e espumeiros",
     tec:"Fundo ou boia, perto das pedras, com linha mais grossa",
-    isco:"Casulo, minhoca, mexilhão, caranguejo, camarão",
+    isco:"Amêijoa branca, casulo, minhoca, mexilhão, caranguejo, camarão",
     hora:"Maré a encher até à preia-mar; de dia e ao crepúsculo",
-    dica:"É o rei do pós-temporal: procura comida na espuma depois de o mar mexer."},
+    dica:"É o rei do pós-temporal: procura comida na espuma depois de o mar mexer. A amêijoa partida é das melhores coisas que o temporal deixa no fundo."},
   baila:{n:"Baila", e:"🐟", min:"sem tamanho na tabela DGRM — devolver os pequenos", epoca:"Primavera ao outono (água mais quente)",
     onde:"Barra, ria e praias perto da barra",
     tec:"Spinning ligeiro ou fundo leve",
@@ -370,19 +370,19 @@ const PEIXES = {
   dourada:{n:"Dourada", e:"🐟", min:"19 cm", epoca:"Maio a novembro (água acima de ~16 °C)",
     onde:"Praias perto da barra, canais e zonas de corrente",
     tec:"Pesca ao fundo, chumbada leve, linha fina",
-    isco:"Caranguejo, mexilhão, casulo, ganso, camarão",
+    isco:"Amêijoa branca, caranguejo, mexilhão, casulo, ganso, camarão",
     hora:"Maré a encher; de dia com alguma corrente, ou ao crepúsculo",
     dica:"Desconfiada com água muito limpa. No inverno é rara na praia."},
   ferreira:{n:"Ferreira", e:"🐠", min:"15 cm", epoca:"Verão e início do outono (água quente)",
     onde:"Praias de areia, mar calmo",
     tec:"Fundo leve, anzóis pequenos",
-    isco:"Minhoca, casulo, ganso",
+    isco:"Amêijoa branca, minhoca, casulo, ganso",
     hora:"Maré a encher, de dia",
     dica:"Precisa de mar calmo e água quente."},
   linguado:{n:"Linguado", e:"🐟", min:"24 cm", epoca:"Todo o ano; melhor no outono e no inverno",
     onde:"Fundos de areia nas praias e junto à barra",
     tec:"Fundo, anzóis pequenos, chumbada que segure",
-    isco:"Minhoca, ganso, casulo",
+    isco:"Amêijoa branca, minhoca, ganso, casulo",
     hora:"Noite e crepúsculo",
     dica:"Peixe de noite e de mar calmo a médio."},
   corvina:{n:"Corvina", e:"🐟", min:"42 cm", epoca:"Primavera e verão",
@@ -637,7 +637,7 @@ function render(dados){
   $("guia").innerHTML = Object.values(PEIXES).map(P=>`<details class="pz"><summary><b>${P.e} ${P.n}</b> <span class="sub">mín. ${P.min.split(" —")[0]}</span></summary>
     <div>📆 <b>Época:</b> ${P.epoca}</div><div>📍 <b>Onde:</b> ${P.onde}</div><div>🎣 <b>Técnica:</b> ${P.tec}</div>
     <div>🪱 <b>Isco:</b> ${P.isco}</div><div>🕒 <b>Quando:</b> ${P.hora}</div><div>💡 ${P.dica}</div><div>📏 <b>Tamanho mínimo:</b> ${P.min}</div></details>`).join("")
-    + `<div class="sub" style="margin-top:8px">Tamanhos mínimos: tabela da DGRM. Confirmar sempre as regras em dgrm.pt.</div>`;
+    + `<div class="sub" style="margin-top:8px">🐚 Amêijoa branca fresca: isco forte para quase todos — é o que o mar solta das areias depois da agitação. Atar com elástico para aguentar o lançamento.</div><div class="sub" style="margin-top:6px">Tamanhos mínimos: tabela da DGRM. Confirmar sempre as regras em dgrm.pt.</div>`;
 
   $("msg").hidden = true; $("app").hidden = false;
 }
