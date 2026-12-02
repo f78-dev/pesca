@@ -145,7 +145,7 @@
 <div id="painel" hidden>
   <div id="secAdd">
   <h2 style="font-size:14px;color:var(--mut);margin-bottom:8px">ADICIONAR LOCAL</h2>
-  <div class="row"><input id="pesq" placeholder="Escrever nome (ex: Espinho, Furadouro)"><button id="btnPesq">🔍</button></div>
+  <div class="row"><input id="pesq" placeholder="Nome (ex: Espinho) ou coordenadas do Google Maps"><button id="btnPesq">🔍</button></div>
   <div id="resPesq"></div>
   <div class="sub" style="margin:8px 0 4px">Como é o fundo? (toca nos que se aplicam)</div>
   <div class="fundos" id="fNovo"></div>
@@ -1177,6 +1177,16 @@ function adicionar(l){
 $("btnRef").onclick = carregar;
 async function pesquisar(){
   const q = $("pesq").value.trim(); if(!q) return;
+  // coordenadas ou link do Google Maps (ex: 40.9823, -8.6512  ou  .../@40.98,-8.65,15z)
+  const mm = q.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/) || q.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+  if(mm){
+    const lat = +mm[1], lon = +mm[2];
+    if(Math.abs(lat)<=90 && Math.abs(lon)<=180){
+      const n = prompt("Nome para este local:", "Pesqueiro");
+      if(n) adicionar({n, lat:+lat.toFixed(4), lon:+lon.toFixed(4)});
+      return;
+    }
+  }
   $("resPesq").innerHTML = "<div class='sub'>A procurar…</div>";
   try{
     const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=pt&format=json`);
