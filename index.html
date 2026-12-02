@@ -467,7 +467,31 @@ const PEIXES = {
     tec:"Fundo com montagem forte",
     isco:"Choco, lula, sardinha, isco vivo",
     hora:"Noite, maré a encher",
-    dica:"Peixe grande e raro — mas quando entra é na barra, à noite."}
+    dica:"Peixe grande e raro — mas quando entra é na barra, à noite."},
+  safio:{n:"Safio", e:"🐍", min:"58 cm (congro)", epoca:"Todo o ano; melhor no outono e no inverno",
+    onde:"Molhes, pedras e buracos junto à barra",
+    tec:"Fundo junto às pedras, montagem forte (linha grossa ou cabo de aço) e chumbada que não prenda",
+    isco:"Sardinha, cavala, choco/lula, pedaços de peixe",
+    hora:"Noite, sobretudo nas primeiras horas depois de escurecer",
+    dica:"Peixe de noite e de buraco. Ferrar e puxar logo, senão enrola-se nas pedras."},
+  porco:{n:"Peixe-porco", e:"🐡", min:"sem tamanho na tabela DGRM", epoca:"Verão e início do outono (água quente)",
+    onde:"Molhes e pedras, junto à barra",
+    tec:"Fundo ou boia junto às pedras, anzol pequeno e forte",
+    isco:"Mexilhão, camarão, lula, amêijoa",
+    hora:"De dia, com mar calmo",
+    dica:"Tem dentes fortes e rouba o isco: anzol pequeno e isco bem preso. Cuidado com os dedos."},
+  polvo:{n:"Polvo", e:"🐙", min:"750 g (peso, não tamanho)", epoca:"Todo o ano; muito procurado no outono e no inverno",
+    onde:"Molhes e pedras, fundos com buracos",
+    tec:"Toneira arrastada devagar junto ao fundo e às pedras",
+    isco:"Toneira (pode levar sardinha ou carapau atado)",
+    hora:"De dia, mar calmo e água limpa",
+    dica:"Com água turva e mar mexido quase não se vê. Confirmar sempre se tem o peso mínimo."},
+  choco:{n:"Choco", e:"🦑", min:"10 cm (manto)", epoca:"Primavera (fevereiro a junho), quando entra na ria",
+    onde:"Barra, canais e ria",
+    tec:"Toneira ou amostra choqueira, puxada devagar",
+    isco:"Toneira / amostra choqueira",
+    hora:"Maré a encher, nascer e pôr do sol",
+    dica:"Gosta de água calma e limpa. Na primavera entra na ria para desovar."}
 };
 
 function luz(rows, i, daily){
@@ -532,6 +556,32 @@ function peixesHora(rows, i, M, daily){
     if(c==="desce"||(wh!=null && wh>=1 && wh<=2)){ sc++; pq.push("água mexida"); }
     if(enc){ sc+=.5; pq.push("maré a encher"); }
     add("corvina", sc, pq); }
+
+  // safio
+  { let sc=.5, pq=[];
+    if(L.noite){ sc+=1.5; pq.push("noite"); } else if(L.crep){ sc+=.5; pq.push("crepúsculo"); } else sc-=.5;
+    if(wh!=null && wh>=0.5 && wh<=2.2){ sc+=.5; pq.push("água mexida"); }
+    if(mes>=10 || mes<=3){ sc+=.5; pq.push("época forte"); }
+    if(enc){ sc+=.5; pq.push("maré a encher"); }
+    add("safio", sc, pq); }
+  // peixe-porco
+  if(quente(17)){ let sc=1, pq=["água quente"];
+    if(wh!=null && wh<1.2){ sc++; pq.push("mar calmo"); }
+    if(!L.noite){ sc+=.5; pq.push("de dia"); } else sc-=1;
+    if(enc){ sc+=.5; pq.push("maré a encher"); }
+    add("porco", sc, pq); }
+  // polvo
+  { let sc=1, pq=[];
+    if(wh!=null && wh<1){ sc++; pq.push("mar calmo, água limpa"); } else if(wh!=null && wh>=1.6) sc-=1;
+    if(!L.noite){ sc+=.5; pq.push("de dia"); } else sc-=.5;
+    if(c==="estavel"){ sc+=.5; pq.push("tempo estável"); }
+    add("polvo", sc, pq); }
+  // choco
+  if(mes>=2 && mes<=6){ let sc=1, pq=["época do choco"];
+    if(wh!=null && wh<1.2){ sc++; pq.push("água calma"); }
+    if(L.crep){ sc+=.5; pq.push("crepúsculo"); }
+    if(enc){ sc+=.5; pq.push("maré a encher"); }
+    add("choco", sc, pq); }
 
   return out.sort((a,b)=>b.sc-a.sc);
 }
@@ -898,7 +948,7 @@ function formDiario(){
       <label>Quantos<input id="dQtd" type="number" min="1" value="1" inputmode="numeric"></label>
       <label>Maior (cm)<input id="dCm" type="number" min="0" inputmode="numeric" placeholder="ex: 40"></label>
     </div>
-    <label>Isco<select id="dIsco">${["Amêijoa branca","Casulo","Minhoca","Sardinha","Caranguejo","Mexilhão","Choco/lula","Ganso","Bibi","Lingueirão","Amostra/vinil","Outro"].map(x=>`<option>${x}</option>`).join("")}</select></label>
+    <label>Isco<select id="dIsco">${["Amêijoa branca","Casulo","Minhoca","Sardinha","Cavala","Caranguejo","Mexilhão","Choco/lula","Ganso","Bibi","Lingueirão","Camarão","Toneira","Amostra/vinil","Outro"].map(x=>`<option>${x}</option>`).join("")}</select></label>
     <label>Quando<input id="dData" type="datetime-local" value="${iso}"></label>
     <label>Local<select id="dLoc">${LOCAIS.map(l=>`<option ${l.n===estado.loc.n?"selected":""}>${l.n}</option>`).join("")}</select></label>
     <label>Notas<input id="dNotas" placeholder="ex: na vala junto ao molhe"></label>
