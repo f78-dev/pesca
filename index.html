@@ -128,6 +128,10 @@
   .fundos.sm{margin-top:4px}
   .fchip{padding:5px 10px;border-radius:999px;font-size:13px;opacity:.55}
   .fchip.on{opacity:1;background:#38bdf833;border-color:var(--acc)}
+  .chips.dias{margin:0 0 6px}
+  .chip.dia{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 14px;min-width:68px;border-radius:14px}
+  .chip.dia span{font-size:13px}
+  .chip.dia b{font-size:18px;line-height:1}
 </style>
 </head>
 <body>
@@ -155,24 +159,20 @@
   <div id="listaLocais"></div>
 </div>
 
-<details id="confLoc" class="card" style="padding:12px 16px">
-  <summary style="cursor:pointer;font-size:15px">📍 Confirmar a localização</summary>
-  <div id="confInfo" style="margin-top:10px"></div>
-</details>
-
 <div id="msg">A carregar…</div>
 <div id="app" hidden>
+  <div class="chips dias" id="diasTabs"></div>
   <div id="avisos"></div>
   <div id="veredito"></div>
   <div id="alerta"></div>
 
   <div class="card">
-    <h2>Pressão atmosférica agora</h2>
+    <h2 id="pTit">Pressão atmosférica agora</h2>
     <div class="big" id="pNow">—<small> hPa</small></div>
     <div class="trend" id="pTrend">—</div>
     <div class="grid" style="margin-top:12px">
-      <div class="stat"><div class="l">Últimas 3h</div><div class="v" id="d3">—</div></div>
-      <div class="stat"><div class="l">Últimas 12h</div><div class="v" id="d12">—</div></div>
+      <div class="stat"><div class="l" id="l3">Últimas 3h</div><div class="v" id="d3">—</div></div>
+      <div class="stat"><div class="l" id="l12">Últimas 12h</div><div class="v" id="d12">—</div></div>
       <div class="stat"><div class="l">Últimas 24h</div><div class="v" id="d24">—</div></div>
       <div class="stat"><div class="l">Mín. 48h</div><div class="v" id="min48">—</div></div>
     </div>
@@ -239,6 +239,11 @@
   </div>
 </div>
 
+<details id="confLoc" class="card" style="padding:12px 16px">
+  <summary style="cursor:pointer;font-size:15px">📍 Confirmar a localização</summary>
+  <div id="confInfo" style="margin-top:10px"></div>
+</details>
+
 <button id="btnInstalar" class="prim" hidden style="width:100%;margin-top:12px">📲 Instalar no telemóvel</button>
 <div class="foot">Dados: Open-Meteo e IPMA · Não serve para navegação</div>
 
@@ -298,6 +303,7 @@ LOCAIS.forEach(l=>{ if(l.n==="Praia da Barra" && l.lat===40.643 && l.lon===-8.74
 LOCAIS.forEach(l=>{ if(!l.fundo){ const b = LOCAIS_BASE.find(x=>x.n===l.n); l.fundo = b ? b.fundo.slice() : []; } });
 guardarLocais();
 let ultima = Date.now();
+let diaSel = 0;   // 0 = hoje (agora), 1 = amanhã, ...
 let estado = { loc: JSON.parse(localStorage.getItem("pesca_loc") || "null") || LOCAIS[0] };
 estado.loc = LOCAIS.find(l=>l.n===estado.loc.n) || estado.loc;
 if(!estado.loc.fundo) estado.loc.fundo = [];
@@ -639,8 +645,9 @@ function mares(rows){
 }
 
 // ---------- gráfico ----------
-function grafico(rows, iNow){
-  const ini = Math.max(0,iNow-48), fim = Math.min(rows.length-1, iNow+72);
+function grafico(rows, iAgora, iSel){
+  const iNow = iAgora;
+  const ini = Math.max(0, Math.min(iAgora-48, iSel-36)), fim = Math.min(rows.length-1, Math.max(iAgora+72, iSel+36));
   const R = rows.slice(ini, fim+1);
   const W=600, H=240, L=54, Rm=8, T=24, B=30;
   const ps = R.map(r=>r.p);
@@ -668,9 +675,21 @@ function grafico(rows, iNow){
   s += `<polygon points="${x(0)},${H-B} ${pts.join(" ")} ${x(R.length-1)},${H-B}" fill="url(#gp)"/>`;
   s += `<polyline points="${pts.slice(0,k+1).join(" ")}" fill="none" stroke="#4fc3f7" stroke-width="3"/>`;
   s += `<polyline points="${pts.slice(k).join(" ")}" fill="none" stroke="#4fc3f7" stroke-width="3" stroke-dasharray="6 5" opacity=".75"/>`;
-  s += `<line x1="${x(k)}" x2="${x(k)}" y1="${T}" y2="${H-B}" stroke="#eaf4fb" stroke-width="1.5"/>`;
-  s += `<circle cx="${x(k)}" cy="${y(R[k].p)}" r="5" fill="#eaf4fb"/>`;
-  s += `<text x="${x(k)}" y="${T+10}" text-anchor="middle" style="fill:#eaf4fb">agora</text>`;
+  const ks = iSel-ini;
+  if(ks !== k){
+    // destacar o dia escolhido
+    const d0 = R.findIndex(r=>r.t.slice(0,10)===rows[iSel].t.slice(0,10)), d1 = R.map(r=>r.t.slice(0,10)).lastIndexOf(rows[iSel].t.slice(0,10));
+    s += `<rect x="${x(d0)}" y="${T}" width="${x(d1)-x(d0)}" height="${H-B-T}" fill="#38bdf8" opacity=".10"/>`;
+    s += `<line x1="${x(k)}" x2="${x(k)}" y1="${T}" y2="${H-B}" stroke="#eaf4fb" stroke-width="1" opacity=".4"/>`;
+    s += `<text x="${x(k)}" y="${T+10}" text-anchor="middle" style="fill:#eaf4fb;opacity:.6">agora</text>`;
+    s += `<line x1="${x(ks)}" x2="${x(ks)}" y1="${T}" y2="${H-B}" stroke="#38bdf8" stroke-width="2"/>`;
+    s += `<circle cx="${x(ks)}" cy="${y(R[ks].p)}" r="6" fill="#38bdf8"/>`;
+    s += `<text x="${x(ks)}" y="${T+10}" text-anchor="middle" style="fill:#38bdf8;font-weight:700">${pad(rows[iSel].d.getHours())}h</text>`;
+  } else {
+    s += `<line x1="${x(k)}" x2="${x(k)}" y1="${T}" y2="${H-B}" stroke="#eaf4fb" stroke-width="1.5"/>`;
+    s += `<circle cx="${x(k)}" cy="${y(R[k].p)}" r="5" fill="#eaf4fb"/>`;
+    s += `<text x="${x(k)}" y="${T+10}" text-anchor="middle" style="fill:#eaf4fb">agora</text>`;
+  }
   s += `</svg>`;
   s += `<div class="sub">Linha cheia = medido · tracejado = previsão · faixa amarela = 1015–1024 hPa (estável)</div>`;
   return s;
@@ -678,8 +697,36 @@ function grafico(rows, iNow){
 
 // ---------- render ----------
 function render(dados){
-  const {rows, iNow, daily} = preparar(dados);
+  const {rows, iNow: iAgora, daily} = preparar(dados);
+  const MR = mares(rows);
+  // dia escolhido: hoje = agora; outro dia = a melhor hora desse dia
+  const hoje0 = new Date(); hoje0.setHours(0,0,0,0);
+  const dsDe = n => { const b = new Date(hoje0); b.setDate(b.getDate()+n); return `${b.getFullYear()}-${pad(b.getMonth()+1)}-${pad(b.getDate())}`; };
+  const nDias = [0,1,2,3,4,5,6].filter(n=>rows.some(x=>x.t.startsWith(dsDe(n))));
+  if(!nDias.includes(diaSel)) diaSel = 0;
+  let iNow = iAgora;
+  if(diaSel > 0){
+    const idxs = rows.map((x,i)=>x.t.startsWith(dsDe(diaSel))?i:-1).filter(i=>i>=0);
+    let best = null;
+    idxs.forEach(i=>{ const a = avaliar(rows,i,MR,daily), h = rows[i].d.getHours();
+      const sc = a.pts + (h>=6 && h<=22 ? .01 : 0);   // em empate, prefere horas razoáveis
+      if(!best || sc > best.sc) best = {sc, i}; });
+    iNow = best ? best.i : idxs[0];
+  }
+  const futuro = diaSel > 0;
+  const diaNome = n => { if(n===0) return "Hoje"; if(n===1) return "Amanhã"; const b=new Date(hoje0); b.setDate(b.getDate()+n); return `${DIAS[b.getDay()]} ${b.getDate()}`; };
+  $("diasTabs").innerHTML = nDias.map(n=>{
+    const idxs = rows.map((x,i)=>x.t.startsWith(dsDe(n))?i:-1).filter(i=>i>=0 && (n>0 || i>=iAgora));
+    let mx = -9; idxs.forEach(i=>{ const a=avaliar(rows,i,MR,daily); if(a.nivel!=="nao") mx=Math.max(mx,a.pts); });
+    const nt = mx<=-9 ? 0 : Math.max(0, Math.min(10, Math.round((mx+1)*10/7)));
+    const cor = nt>=6 ? "#3ecf8e" : nt>=4 ? "#f5b942" : "#9db8cc";
+    return `<button class="chip dia ${n===diaSel?"on":""}" data-n="${n}"><span>${diaNome(n)}</span><b style="color:${n===diaSel?"inherit":cor}">${nt}</b></button>`; }).join("");
+  $("diasTabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{ diaSel = +b.dataset.n; render(estado.raw); window.scrollTo({top:0, behavior:"smooth"}); });
+  { const on = $("diasTabs").querySelector(".on"); if(on && on.scrollIntoView) on.scrollIntoView({inline:"center",block:"nearest"}); }
   const r = rows[iNow];
+  $("pTit").textContent = futuro ? `Pressão atmosférica — ${diaNome(diaSel).toLowerCase()} às ${hora(r.d)}` : "Pressão atmosférica agora";
+  $("l3").textContent = futuro ? "3h antes" : "Últimas 3h";
+  $("l12").textContent = futuro ? "12h antes" : "Últimas 12h";
   const P = k => rows[Math.max(0,k)].p;
   const d3 = r.p - P(iNow-3), d12 = r.p - P(iNow-12), d24 = r.p - P(iNow-24);
   let min48 = Infinity; for(let k=Math.max(0,iNow-48);k<=iNow;k++) min48=Math.min(min48,rows[k].p);
@@ -694,8 +741,7 @@ function render(dados){
   $("d24").textContent = sinal(d24)+" hPa";
   $("min48").textContent = min48.toFixed(0)+" hPa";
 
-  const MR = mares(rows);
-  estado.dados = {rows, MR, daily, iNow}; estado.raw = dados;
+  estado.dados = {rows, MR, daily, iNow: iAgora}; estado.raw = dados;
   // confirmar localização
   { const L = estado.loc, km = (a,b,c,d)=>{ const R=6371, x=(c-a)*Math.PI/180, y=(d-b)*Math.PI/180;
       const h=Math.sin(x/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(y/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
@@ -733,7 +779,11 @@ function render(dados){
     razoavel:["#f5b942","🟡 Dá para ir","Condições razoáveis — não é o momento ideal."],
     fraco:   ["#9db8cc","⚪ Ainda não","Melhor esperar por uma altura melhor."],
     nao:     ["#ff6b6b","🔴 Não ir — mar perigoso","Nada de praia nem pedras com este mar."]
-  }[av.nivel];
+  }[av.nivel].slice();
+  if(futuro){
+    V[1] = {bom:"🟢 Bom para pescar", razoavel:"🟡 Dá para ir", fraco:"⚪ Dia fraco", nao:"🔴 Mar perigoso"}[av.nivel];
+    V[2] = `${diaNome(diaSel)} · melhor altura às ${hora(r.d)}`;
+  }
   const J = janelas(rows, iNow+1, iNow+72, MR, daily);
   let jtxt = "";
   if(av.nivel==="bom"){
@@ -752,7 +802,7 @@ function render(dados){
         <div style="position:absolute;inset:7px;border-radius:50%;background:#0b1c2b"></div>
         <div style="position:relative"><b style="color:${V[0]}">${nota}</b><small>/10</small></div>
       </div>
-      <div><div class="t" style="color:${V[0]}">${V[1].replace(/^\S+ /,"")}</div><div class="s">${V[2]}</div></div>
+      <div>${futuro?`<div class="sub" style="margin-bottom:2px">📅 Previsão</div>`:""}<div class="t" style="color:${V[0]}">${V[1].replace(/^\S+ /,"")}</div><div class="s">${V[2]}</div></div>
     </div>
     <ul>${av.razoes.map(([ok,t])=>`<li>${ok?"✅":"❌"} ${t}</li>`).join("")}</ul>
     ${(()=>{ const pf = peixesHora(rows, iNow, MR, daily).filter(p=>p.sc>=2).slice(0,3);
@@ -776,7 +826,7 @@ function render(dados){
   $("alerta").innerHTML = nv==="bad" ? `<div class="alert bad">⚠️ Mar perigoso (${r.wh.toFixed(1)} m). Não é para pescar da praia nem das pedras.</div>`
     : nv==="warn" ? `<div class="alert warn">⚠️ Mar com força (${r.wh.toFixed(1)} m). Cuidado nas pedras e nos molhes.</div>` : "";
 
-  $("chart").innerHTML = grafico(rows, iNow);
+  $("chart").innerHTML = grafico(rows, iAgora, iNow);
 
   { const L = luz(rows, iNow, daily), D = [];
     const top = peixesHora(rows, iNow, MR, daily)[0];
@@ -805,17 +855,17 @@ function render(dados){
   $("ar").textContent = `${r.ta.toFixed(0)} °C`;
   let ch=0; for(let k=iNow;k<Math.min(rows.length,iNow+6);k++) ch+=rows[k].pr||0;
   $("chuva").textContent = `${ch.toFixed(1)} mm`;
-  $("lua").textContent = fase_lua(new Date());
+  $("lua").textContent = fase_lua(r.d);
 
   // marés
-  const agora = new Date();
+  const agora = futuro ? new Date(r.d) : new Date();
   { const T = rows.slice(iNow-3, iNow+25).filter(r=>r.sl!=null);
     if(T.length>5){
       const W=600,H=130,lo=Math.min(...T.map(r=>r.sl)),hi=Math.max(...T.map(r=>r.sl));
       const x=i=>i*W/(T.length-1), y=v=>8+(hi-v)*(H-28)/((hi-lo)||1);
       const p=T.map((r,i)=>`${x(i).toFixed(1)},${y(r.sl).toFixed(1)}`).join(" ");
       let g=`<svg viewBox="0 0 ${W} ${H}" width="100%"><polygon points="0,${H-20} ${p} ${W},${H-20}" fill="#38bdf833"/><polyline points="${p}" fill="none" stroke="#38bdf8" stroke-width="2.5"/>`;
-      const k=T.findIndex(r=>r===rows[iNow]); if(k>=0) g+=`<line x1="${x(k)}" x2="${x(k)}" y1="0" y2="${H-20}" stroke="#eaf4fb"/><text x="${x(k)}" y="${H-6}" text-anchor="middle" style="fill:#eaf4fb">agora</text>`;
+      const k=T.findIndex(r=>r===rows[iNow]); if(k>=0) g+=`<line x1="${x(k)}" x2="${x(k)}" y1="0" y2="${H-20}" stroke="#eaf4fb"/><text x="${x(k)}" y="${H-6}" text-anchor="middle" style="fill:#eaf4fb">${futuro?pad(r.d.getHours())+"h":"agora"}</text>`;
       T.forEach((r,i)=>{ if(r.d.getHours()%6===0) g+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle">${pad(r.d.getHours())}h</text>`; });
       $("mareGraf").innerHTML = g+`</svg>`;
     } else $("mareGraf").innerHTML = ""; }
@@ -827,7 +877,7 @@ function render(dados){
     $("mareAgora").innerHTML = (enchendo ? "🌊 Maré a <span style='color:var(--ok)'>ENCHER</span>" : "🌊 Maré a <span style='color:var(--warn)'>VAZAR</span>")
       + `<div class="sub" style="font-weight:400;margin-top:2px">${tm==="vivas"?"🌕 Marés vivas — mais corrente (boas para robalo e dourada)":tm==="mortas"?"🌗 Marés mortas — pouca corrente":"Marés médias"}${amp?` · amplitude ~${amp.toFixed(1)} m`:""}</div>`;
     $("mares").innerHTML = proxM.map(m=>{
-      const dia = m.d.toDateString()===agora.toDateString() ? "Hoje" : DIAS[m.d.getDay()];
+      const dia = m.d.toDateString()===new Date().toDateString() ? "Hoje" : DIAS[m.d.getDay()];
       return `<div><span>${m.alta?"⬆️ Preia-mar":"⬇️ Baixa-mar"}</span><span>${dia} ${hora(m.d)}</span></div>`;
     }).join("");
   } else {
@@ -844,7 +894,7 @@ function render(dados){
   // próximos dias
   let html = "", diasInfo = [];
   for(let n=0;n<7;n++){
-    const base = new Date(agora); base.setDate(base.getDate()+n);
+    const base = new Date(); base.setDate(base.getDate()+n);
     const ds = `${base.getFullYear()}-${pad(base.getMonth()+1)}-${pad(base.getDate())}`;
     const idxs = rows.map((r,i)=>r.t.startsWith(ds)?i:-1).filter(i=>i>=0);
     if(!idxs.length) continue;
@@ -857,8 +907,8 @@ function render(dados){
     const corMar = nm==="bad"?"var(--bad)":nm==="warn"?"var(--warn)":"var(--ok)";
     const nome = n===0?"Hoje":n===1?"Amanhã":`${DIAS[base.getDay()]} ${base.getDate()}`;
     let melhor = null;
-    idxs.forEach(i=>{ if(n===0 && i<iNow) return; const a=avaliar(rows,i,MR,daily); if(!melhor||a.pts>melhor.pts) melhor={pts:a.pts,nivel:a.nivel,d:rows[i].d,i}; });
-    const ini = n===0 ? Math.max(idxs[0], iNow) : idxs[0], fim = idxs[idxs.length-1];
+    idxs.forEach(i=>{ if(n===0 && i<iAgora) return; const a=avaliar(rows,i,MR,daily); if(!melhor||a.pts>melhor.pts) melhor={pts:a.pts,nivel:a.nivel,d:rows[i].d,i}; });
+    const ini = n===0 ? Math.max(idxs[0], iAgora) : idxs[0], fim = idxs[idxs.length-1];
     const JD = janelas(rows, ini, fim, MR, daily);
     const jdTxt = JD.length ? JD.map(j=>`${hora(j.de)}–${hora(new Date(j.ate.getTime()+3600000))}`).join(", ") : "";
     const mtxt = !melhor ? "" : JD.length ? `🟢 ${jdTxt}` : melhor.nivel==="bom" ? `🟢 melhor às ${hora(melhor.d)}` : melhor.nivel==="razoavel" ? `🟡 razoável às ${hora(melhor.d)}` : melhor.nivel==="nao" ? "🔴 mar perigoso" : "⚪ fraco";
@@ -871,7 +921,7 @@ function render(dados){
     const chuvaD = idxs.reduce((a,i)=>a+(rows[i].pr||0),0);
     const tm = tipoMare(new Date(base.setHours(12)));
     const peixesD = melhor ? peixesHora(rows, melhor.i, MR, daily).filter(p=>p.sc>=2).slice(0,3) : [];
-    const horas = idxs.filter(i=>rows[i].d.getHours()%3===0 && (n>0 || i>=iNow-1));
+    const horas = idxs.filter(i=>rows[i].d.getHours()%3===0 && (n>0 || i>=iAgora-1));
     const corN = v => v>=6 ? "#3ecf8e" : v>=4 ? "#f5b942" : "#9db8cc";
     const tabela = horas.map(i=>{ const a=avaliar(rows,i,MR,daily), x=rows[i];
       const nt = a.nivel==="nao" ? 0 : Math.max(0, Math.min(10, Math.round((a.pts+1)*10/7)));
