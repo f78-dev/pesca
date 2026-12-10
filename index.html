@@ -164,24 +164,13 @@
   <div class="chips dias" id="diasTabs"></div>
   <div class="sub" style="margin:-2px 0 10px">A nota de cada dia é a da melhor altura desse dia</div>
   <div class="card">
-    <h2>Pressão atmosférica</h2>
+    <h2 id="pTit">Pressão atmosférica agora</h2>
+    <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:6px"><div class="big" id="pNow" style="font-size:40px">—</div><div class="trend" id="pTrend" style="margin:0">—</div></div>
     <div id="chart"></div>
   </div>
   <div id="avisos"></div>
   <div id="veredito"></div>
   <div id="alerta"></div>
-
-  <div class="card">
-    <h2 id="pTit">Pressão atmosférica agora</h2>
-    <div class="big" id="pNow">—<small> hPa</small></div>
-    <div class="trend" id="pTrend">—</div>
-    <div class="grid" style="margin-top:12px">
-      <div class="stat"><div class="l" id="l3">Últimas 3h</div><div class="v" id="d3">—</div></div>
-      <div class="stat"><div class="l" id="l12">Últimas 12h</div><div class="v" id="d12">—</div></div>
-      <div class="stat"><div class="l">Últimas 24h</div><div class="v" id="d24">—</div></div>
-      <div class="stat"><div class="l">Mín. 48h</div><div class="v" id="min48">—</div></div>
-    </div>
-  </div>
 
   <div class="card cen" id="cenCard"></div>
 
@@ -722,8 +711,6 @@ function render(dados){
   { const on = $("diasTabs").querySelector(".on"); if(on && on.scrollIntoView) on.scrollIntoView({inline:"center",block:"nearest"}); }
   const r = rows[iNow];
   $("pTit").textContent = futuro ? `Pressão atmosférica — ${diaNome(diaSel).toLowerCase()} às ${hora(r.d)}` : "Pressão atmosférica agora";
-  $("l3").textContent = futuro ? "3h antes" : "Últimas 3h";
-  $("l12").textContent = futuro ? "12h antes" : "Últimas 12h";
   const P = k => rows[Math.max(0,k)].p;
   const d3 = r.p - P(iNow-3), d12 = r.p - P(iNow-12), d24 = r.p - P(iNow-24);
   let min48 = Infinity; for(let k=Math.max(0,iNow-48);k<=iNow;k++) min48=Math.min(min48,rows[k].p);
@@ -733,10 +720,6 @@ function render(dados){
   const tr = d3 <= -1 ? ["↘ A descer","var(--acc)"] : d3 >= 1 ? ["↗ A subir","var(--ok)"] : ["→ Estável","var(--warn)"];
   if(Math.abs(d3) >= 3) tr[0] += " depressa";
   $("pTrend").textContent = tr[0]; $("pTrend").style.color = tr[1];
-  $("d3").textContent = sinal(d3)+" hPa";
-  $("d12").textContent = sinal(d12)+" hPa";
-  $("d24").textContent = sinal(d24)+" hPa";
-  $("min48").textContent = min48.toFixed(0)+" hPa";
 
   estado.dados = {rows, MR, daily, iNow: iAgora}; estado.raw = dados;
   // confirmar localização
