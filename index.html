@@ -168,6 +168,8 @@
     <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:6px"><div class="big" id="pNow" style="font-size:40px">—</div><div class="trend" id="pTrend" style="margin:0">—</div></div>
     <div id="chart"></div>
   </div>
+  <div id="rodaVento"></div>
+  <div id="marGrosso"></div>
   <div id="avisos"></div>
   <div id="veredito"></div>
   <div id="alerta"></div>
@@ -391,6 +393,10 @@ function avaliar(rows, i, M, daily){
       else razoes.push([true, `${t} — mar picado de vento, mais espuma`]);
     }
   }
+  // rotação do vento
+  if(setorVento(r.wd)==="N" && r.ws >= 8) razoes.push([true, `Vento de ${dirTxt(r.wd)} — bom tempo`]);
+  { let rodou = false; for(let k=Math.max(0,i-12); k<=i; k++) if(rodaParaSul(rows,k)){ rodou = true; break; }
+    if(rodou){ pts += .5; razoes.push([true, "Vento rodou para Sul/Sudoeste — vem aí mau tempo, os robalos encostam para comer"]); } }
   // vento de terra / mar
   const vt = ventoTipo(r.wd, estado.loc);
   if(r.ws >= 10 && vt==="terra") razoes.push([true, `Vento de terra (${dirTxt(r.wd)}) — acalma a rebentação e limpa a água`]);
@@ -712,6 +718,41 @@ function render(dados){
     return `<button class="chip dia ${n===diaSel?"on":""}" data-n="${n}"><span>${diaNome(n)}</span><b style="color:${n===diaSel?"inherit":cor}">${nt}</b></button>`; }).join("");
   $("diasTabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{ diaSel = +b.dataset.n; render(estado.raw); window.scrollTo({top:0, behavior:"smooth"}); });
   { const on = $("diasTabs").querySelector(".on"); if(on && on.scrollIntoView) on.scrollIntoView({inline:"center",block:"nearest"}); }
+  // ---- aviso: vento a rodar de N/NO para S/SO
+  { let iR = -1;
+    for(let i=Math.max(0,iAgora-12); i<Math.min(rows.length, iAgora+96); i++) if(rodaParaSul(rows,i)){ iR = i; break; }
+    if(iR >= 0){
+      const d = rows[iR].d, ja = iR <= iAgora;
+      const dp = rows[Math.min(rows.length-1, iR+12)].p - rows[iR].p;
+      let fimMau = null; for(let k=iR; k<rows.length; k++){ if(rows[k].wh!=null && rows[k].wh>=2.5){ fimMau = rows[k].d; break; } }
+      $("rodaVento").innerHTML = `<div class="alert" style="background:#12304acc;border:1px solid #4fc3f7">
+        🧭 <b>${ja ? "O vento rodou para Sul/Sudoeste" : `O vento vai rodar para Sul/Sudoeste ${quandoTxt(d)} às ${hora(d)}`}</b>
+        <div style="font-weight:400;margin-top:4px">Vem aí mau tempo${dp < -1 ? ` — a pressão vai cair ${Math.abs(dp).toFixed(0)} hPa em 12h` : ""}. Os robalos encostam para comer: boa altura para o robalo${fimMau ? `, antes de o mar crescer (${quandoTxt(fimMau)} às ${hora(fimMau)})` : ""}.</div></div>`;
+    } else $("rodaVento").innerHTML = "";
+  }
+  // ---- aviso de mar grosso (ondas de 3 m ou mais) nos próximos dias
+  { const EP = []; let cur = null, gap = 0;
+    for(let i=iAgora;i<rows.length;i++){
+      const w = rows[i].wh; if(w==null) continue;
+      if(w >= 3){ if(!cur) cur = {ini:i, fim:i, max:w}; else { cur.fim = i; cur.max = Math.max(cur.max, w); } gap = 0; }
+      else if(cur){ gap++; if(gap > 3){ EP.push(cur); cur = null; gap = 0; } }
+    }
+    if(cur) EP.push(cur);
+    const quando = d => `${quandoTxt(d)} às ${hora(d)}`;
+    const MESES = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+    const diaTxt = d => `${DIAS[d.getDay()].toLowerCase()} ${d.getDate()} ${MESES[d.getMonth()]}`;
+    $("marGrosso").innerHTML = EP.slice(0,2).map(e=>{
+      const a = rows[e.ini].d, b = rows[e.fim].d, ja = e.ini <= iAgora;
+      const faltam = Math.round((a - new Date())/86400000);
+      const antes = rows[iAgora].wh;
+      const fimUltimo = e.fim >= rows.length-1 || rows.slice(e.fim+1).every(x=>x.wh==null);
+      const ate = fimUltimo ? `pelo menos até ${diaTxt(b)} (fim da previsão)` : `até ${diaTxt(b)} às ${hora(b)}`;
+      return `<div class="alert bad" style="background:#4a1c22">
+        🌊 <b>${ja ? "Mar grosso agora" : "Mar grosso a caminho"}</b> — ondas de ${e.max>=4?"mais de 4":"3 a "+Math.ceil(e.max)} m (máx. ${e.max.toFixed(1)} m)
+        <div style="font-weight:400;margin-top:4px">${ja ? `Dura ${ate}.` : `Começa ${quando(a)}${faltam>=1?` (daqui a ${faltam} dia${faltam>1?"s":""})`:""} e dura ${ate}.`}
+        ${!ja && antes!=null ? `<br>Agora estão ${antes.toFixed(1)} m.` : ""}
+        <br>Não ir para pedras nem molhes. Quando baixar, vem o pós-temporal: sargo nos espumeiros.</div></div>`;
+    }).join(""); }
   const r = rows[iNow];
   $("pTit").textContent = futuro ? `Pressão atmosférica — ${diaNome(diaSel).toLowerCase()} às ${hora(r.d)}` : "Pressão atmosférica agora";
   const P = k => rows[Math.max(0,k)].p;
@@ -960,6 +1001,15 @@ async function carregar(){
 }
 
 // =====================================================================
+// ---------- rotação do vento (N/NO = bom tempo; roda para S/SO = vem aí mau tempo) ----------
+const setorVento = wd => wd==null ? "" : (wd >= 292.5 || wd < 22.5) ? "N" : (wd >= 157.5 && wd < 247.5) ? "S" : "";
+// devolve o índice onde o vento roda de N/NO para S/SO (com vento a sério), ou -1
+function rodaParaSul(rows, i){
+  if(setorVento(rows[i].wd)!=="S" || rows[i].ws < 8) return false;
+  for(let k=Math.max(0,i-24); k<i; k++) if(setorVento(rows[k].wd)==="N") return true;
+  return false;
+}
+
 // ---------- vento de terra ou do mar ----------
 function orientacaoCosta(loc){ return (loc.lat < 37.35 && loc.lon > -8.75) ? 180 : 280; } // costa oeste vs Algarve
 function ventoTipo(wd, loc){
