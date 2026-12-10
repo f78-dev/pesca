@@ -159,6 +159,7 @@
   <div id="listaLocais"></div>
 </div>
 
+<div id="demoBar" hidden class="alert" style="background:#5b3fd133;border:1px solid #8b7bff;text-align:center">🧪 <b>MODO DEMONSTRAÇÃO</b> — dados inventados para ver os avisos.<br><a href="./" style="color:#b9b0ff">Voltar aos dados reais</a></div>
 <div id="msg">A carregar…</div>
 <div id="app" hidden>
   <div class="chips dias" id="diasTabs"></div>
@@ -315,7 +316,38 @@ function fase_lua(date){
 }
 
 // ---------- dados ----------
+// ---------- modo demonstração (?demo no link) ----------
+const DEMO = /[?&]demo/.test(location.search);
+function dadosDemo(){
+  const pad2 = n => String(n).padStart(2,"0");
+  const fmt = d => `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:00`;
+  const t0 = new Date(); t0.setMinutes(0,0,0); t0.setDate(t0.getDate()-3); t0.setHours(0);
+  const agora = new Date(); agora.setMinutes(0,0,0);
+  const N = 11*24, time=[], P=[], WS=[], WD=[], WG=[], TA=[], PR=[], WH=[], WP=[], WV=[], SL=[], SST=[];
+  for(let i=0;i<N;i++){
+    const d = new Date(t0.getTime()+i*3600000), h = (d - agora)/3600000;   // horas a partir de agora
+    time.push(fmt(d));
+    // pressão: alta (1021) → depressão chega daqui a ~20h (1006) → sobe depois do temporal (1015)
+    const p = h < 2 ? 1021 : h < 22 ? 1021 - (h-2)*0.75 : h < 46 ? 1006 : h < 70 ? 1006 + (h-46)*0.4 : 1015.6 + Math.sin(h/20);
+    P.push(+p.toFixed(1));
+    // vento: N/NO até daqui a 6h, depois roda para SO e sopra mais
+    WD.push(h < 6 ? 330 : h < 60 ? 215 : 300);
+    WS.push(h < 6 ? 14 : h < 22 ? 18 : h < 46 ? 32 : 14);
+    WG.push(WS[WS.length-1]*1.6); TA.push(13 + 3*Math.sin((d.getHours()-9)/24*2*Math.PI)); PR.push(h>18 && h<46 ? 1.2 : 0);
+    // ondas: 1.5 m → mar grosso 3.8 m (daqui a 26h até ~60h) → baixa para 1.8 m (pós-temporal)
+    const w = h < 20 ? 1.5 : h < 30 ? 1.5 + (h-20)*0.23 : h < 56 ? 3.8 : h < 70 ? 3.8 - (h-56)*0.14 : 1.8;
+    WH.push(+w.toFixed(2)); WP.push(h<20 ? 10 : h<70 ? 14 : 11); WV.push(290);
+    SL.push(+(1.3*Math.sin(2*Math.PI*i/12.42)).toFixed(2)); SST.push(15);
+  }
+  const days = [...new Set(time.map(t=>t.slice(0,10)))];
+  return { W:{ hourly:{time, pressure_msl:P, wind_speed_10m:WS, wind_direction_10m:WD, wind_gusts_10m:WG, temperature_2m:TA, precipitation:PR},
+               daily:{time:days, sunrise:days.map(d=>d+"T07:50"), sunset:days.map(d=>d+"T17:10")} },
+           M:{ latitude:estado.loc.lat, longitude:estado.loc.lon-0.03, hourly:{time, wave_height:WH, wave_period:WP, wave_direction:WV, sea_level_height_msl:SL, sea_surface_temperature:SST} },
+           t: Date.now() };
+}
+
 async function obterDados(loc){
+  if(DEMO) return dadosDemo();
   const w = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}`
     + `&hourly=pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,precipitation`
     + `&daily=sunrise,sunset&timezone=auto&past_days=3&forecast_days=8&wind_speed_unit=kmh`;
@@ -1027,7 +1059,7 @@ async function carregar(){
   $("msg").hidden = false; $("msg").textContent = "A carregar…";
   try{
     const d = await obterDados(estado.loc);
-    localStorage.setItem("pesca_cache", JSON.stringify({loc:estado.loc, d}));
+    if(!DEMO) localStorage.setItem("pesca_cache", JSON.stringify({loc:estado.loc, d}));
     render(d);
     avisosIPMA();
   }catch(e){
@@ -1222,9 +1254,16 @@ function areaIPMA(lat, lon){
 async function avisosIPMA(){
   const el = $("avisos"); el.innerHTML = "";
   try{
-    const r = await fetch("https://api.ipma.pt/open-data/forecast/warnings/warnings_www.json");
-    if(!r.ok) return;
-    const W = await r.json();
+    let W;
+    if(DEMO){
+      const a = new Date(Date.now()+20*3600000), b = new Date(Date.now()+60*3600000);
+      W = [{idAreaAviso: areaIPMA(estado.loc.lat, estado.loc.lon)[0], awarenessTypeName:"Agitação Marítima", awarenessLevelID:"orange",
+            startTime:a.toISOString(), endTime:b.toISOString(), text:"Ondas de oeste/noroeste com 4 a 5 metros (DEMONSTRAÇÃO)."}];
+    } else {
+      const r = await fetch("https://api.ipma.pt/open-data/forecast/warnings/warnings_www.json");
+      if(!r.ok) return;
+      W = await r.json();
+    }
     const [id, nome] = areaIPMA(estado.loc.lat, estado.loc.lon);
     const agora = new Date();
     const tipos = /agita|vento|nevoeiro|precip|trovo|costeir/i;
@@ -1433,6 +1472,7 @@ window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); pedido
 $("btnInstalar").onclick = async () => { if(!pedidoInstalar) return; pedidoInstalar.prompt(); await pedidoInstalar.userChoice; pedidoInstalar = null; $("btnInstalar").hidden = true; };
 
 chipsFundo($("fNovo"), fundoNovo);
+if(DEMO) $("demoBar").hidden = false;
 preencherLocais();
 carregar();
 // atualiza sozinho: a cada 30 min e quando se volta à app
