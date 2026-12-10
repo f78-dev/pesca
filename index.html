@@ -223,6 +223,11 @@
     <h2>Próximos dias</h2>
     <div id="dias"></div>
   </div>
+
+  <div class="card">
+    <h2>Luas</h2>
+    <div id="luas"></div>
+  </div>
 </div>
 
 <details id="confLoc" class="card" style="padding:12px 16px">
@@ -931,6 +936,7 @@ function render(dados){
     if(mx >= 3){ const el = $("dias").querySelector(`[data-n="${k}"]`); if(el){ el.classList.add("best"); el.querySelector(".coroa").textContent = " 👑"; } } }
 
   mostrarDiario();
+  mostrarLuas();
 
   $("guia").innerHTML = Object.values(PEIXES).map(P=>`<details class="pz"><summary><b>${P.e} ${P.n}</b> <span class="sub">mín. ${P.min.split(" —")[0]}</span></summary>
     <div>📆 <b>Época:</b> ${P.epoca}</div><div>📍 <b>Onde:</b> ${P.onde}</div><div>🎣 <b>Técnica:</b> ${P.tec}</div>
@@ -1186,6 +1192,67 @@ function partilhar(txt){
 }
 const linkMapa = l => `https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lon}`;
 // =====================================================================
+
+// ---------- fases da lua (Meeus, cap. 49) ----------
+function fasesLua(k){ // k inteiro + 0 / .25 / .5 / .75
+  const rad = Math.PI/180, T = k/1236.85;
+  let JDE = 2451550.09766 + 29.530588861*k + 0.00015437*T*T - 0.000000150*T*T*T + 0.00000000073*T*T*T*T;
+  const E = 1 - 0.002516*T - 0.0000074*T*T;
+  const M = (2.5534 + 29.10535670*k - 0.0000014*T*T)*rad;
+  const Mp = (201.5643 + 385.81693528*k + 0.0107582*T*T)*rad;
+  const F = (160.7108 + 390.67050284*k - 0.0016118*T*T)*rad;
+  const Om = (124.7746 - 1.56375588*k + 0.0020672*T*T)*rad;
+  const f = k - Math.floor(k);
+  let c = 0;
+  if(f < 0.01 || f > 0.99){ // nova
+    c = -0.40720*Math.sin(Mp) + 0.17241*E*Math.sin(M) + 0.01608*Math.sin(2*Mp) + 0.01039*Math.sin(2*F)
+      + 0.00739*E*Math.sin(Mp-M) - 0.00514*E*Math.sin(Mp+M) + 0.00208*E*E*Math.sin(2*M) - 0.00111*Math.sin(Mp-2*F)
+      - 0.00057*Math.sin(Mp+2*F) + 0.00056*E*Math.sin(2*Mp+M) - 0.00042*Math.sin(3*Mp) + 0.00042*E*Math.sin(M+2*F)
+      + 0.00038*E*Math.sin(M-2*F) - 0.00024*E*Math.sin(2*Mp-M) - 0.00017*Math.sin(Om);
+  } else if(Math.abs(f-0.5) < 0.01){ // cheia
+    c = -0.40614*Math.sin(Mp) + 0.17302*E*Math.sin(M) + 0.01614*Math.sin(2*Mp) + 0.01043*Math.sin(2*F)
+      + 0.00734*E*Math.sin(Mp-M) - 0.00515*E*Math.sin(Mp+M) + 0.00209*E*E*Math.sin(2*M) - 0.00111*Math.sin(Mp-2*F)
+      - 0.00057*Math.sin(Mp+2*F) + 0.00056*E*Math.sin(2*Mp+M) - 0.00042*Math.sin(3*Mp) + 0.00042*E*Math.sin(M+2*F)
+      + 0.00038*E*Math.sin(M-2*F) - 0.00024*E*Math.sin(2*Mp-M) - 0.00017*Math.sin(Om);
+  } else { // quartos
+    c = -0.62801*Math.sin(Mp) + 0.17172*E*Math.sin(M) - 0.01183*E*Math.sin(Mp+M) + 0.00862*Math.sin(2*Mp)
+      + 0.00804*Math.sin(2*F) + 0.00454*E*Math.sin(Mp-M) + 0.00204*E*E*Math.sin(2*M) - 0.00180*Math.sin(Mp-2*F)
+      - 0.00070*Math.sin(Mp+2*F) - 0.00040*Math.sin(3*Mp) - 0.00034*E*Math.sin(2*Mp-M) + 0.00032*E*Math.sin(M+2*F)
+      + 0.00032*E*Math.sin(M-2*F) - 0.00028*E*E*Math.sin(Mp+2*M) + 0.00027*E*Math.sin(2*Mp+M) - 0.00017*Math.sin(Om);
+    const W = 0.00306 - 0.00038*E*Math.cos(M) + 0.00026*Math.cos(Mp) - 0.00002*Math.cos(Mp-M) + 0.00002*Math.cos(Mp+M) + 0.00002*Math.cos(2*F);
+    c += (Math.abs(f-0.25) < 0.01) ? W : -W;
+  }
+  JDE += c;
+  return new Date((JDE - 2440587.5)*86400000 - 69000); // TT -> UTC (~69 s)
+}
+function proximasFases(desde, n){
+  const yr = desde.getFullYear() + (desde.getMonth()+desde.getDate()/31)/12;
+  let k = Math.floor((yr - 2000)*12.3685) - 1;
+  const out = [];
+  const nomes = [["🌑","Lua nova"],["🌓","Quarto crescente"],["🌕","Lua cheia"],["🌗","Quarto minguante"]];
+  for(let j=0; out.length<n && j<40; j++){
+    const kk = k + j*0.25, d = fasesLua(kk);
+    if(d >= desde) out.push({d, i: Math.round((kk - Math.floor(kk))*4) % 4, nome: nomes[Math.round((kk - Math.floor(kk))*4) % 4]});
+  }
+  return out;
+}
+function mostrarLuas(){
+  const agora = new Date(), inicio = new Date(agora); inicio.setDate(inicio.getDate()-3);
+  const F = proximasFases(inicio, 10);
+  const ilum = Math.round((1 - Math.cos(idadeLua(agora)/29.530588853*2*Math.PI))/2*100);
+  const MESES = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+  const dt = d => `${DIAS[d.getDay()].toLowerCase()} ${d.getDate()} ${MESES[d.getMonth()]}`;
+  let h = `<div class="dica"><span>${fase_lua(agora).split(" ")[0]}</span><span><b>Hoje: ${fase_lua(agora).split(" ").slice(1).join(" ")}</b> · ${ilum}% iluminada
+    <div class="sub">${tipoMare(agora)==="vivas"?"Marés vivas agora — mais corrente":tipoMare(agora)==="mortas"?"Marés mortas agora — pouca corrente":"Marés médias"}</div></span></div>`;
+  h += F.filter(f=>f.d > new Date(agora.getTime()-36*3600000)).slice(0,8).map(f=>{
+    const viva = f.i===0 || f.i===2;
+    const a = new Date(f.d.getTime()-2*86400000), b = new Date(f.d.getTime()+2*86400000);
+    const passou = f.d < agora;
+    return `<div class="dica" style="${passou?"opacity:.55":""}"><span>${f.nome[0]}</span><span><b>${f.nome[1]}</b> — ${dt(f.d)}, ${hora(f.d)}${passou?" (já passou)":""}
+      <div class="sub">${viva?`🌊 Marés vivas de ${a.getDate()} a ${b.getDate()} ${MESES[b.getMonth()]} — boas para robalo e dourada`:"Marés mortas — pouca corrente"}</div></span></div>`;
+  }).join("");
+  $("luas").innerHTML = h;
+}
 
 // ---------- UI ----------
 function escolher(l){
