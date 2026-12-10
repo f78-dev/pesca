@@ -162,6 +162,7 @@
 <div id="msg">A carregar…</div>
 <div id="app" hidden>
   <div class="chips dias" id="diasTabs"></div>
+  <div class="sub" style="margin:-2px 0 10px">A nota de cada dia é a da melhor altura desse dia</div>
   <div id="avisos"></div>
   <div id="veredito"></div>
   <div id="alerta"></div>
@@ -718,7 +719,7 @@ function render(dados){
   $("diasTabs").innerHTML = nDias.map(n=>{
     const idxs = rows.map((x,i)=>x.t.startsWith(dsDe(n))?i:-1).filter(i=>i>=0 && (n>0 || i>=iAgora));
     let mx = -9; idxs.forEach(i=>{ const a=avaliar(rows,i,MR,daily); if(a.nivel!=="nao") mx=Math.max(mx,a.pts); });
-    const nt = mx<=-9 ? 0 : Math.max(0, Math.min(10, Math.round((mx+1)*10/7)));
+    const nt = mx<=-9 ? 0 : Math.max(0, Math.min(10, Math.round(mx*10/7)));
     const cor = nt>=6 ? "#3ecf8e" : nt>=4 ? "#f5b942" : "#9db8cc";
     return `<button class="chip dia ${n===diaSel?"on":""}" data-n="${n}"><span>${diaNome(n)}</span><b style="color:${n===diaSel?"inherit":cor}">${nt}</b></button>`; }).join("");
   $("diasTabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{ diaSel = +b.dataset.n; render(estado.raw); window.scrollTo({top:0, behavior:"smooth"}); });
@@ -795,7 +796,7 @@ function render(dados){
     jtxt += `<div style="margin-top:6px">📅 Próximas boas janelas:</div>` +
       prox.map(j=>`<div>• <b>${quandoTxt(j.de)}</b> ${hora(j.de)}–${hora(new Date(j.ate.getTime()+3600000))} <span class="sub">🐟 ${nomesHora(rows, j.i, MR, daily) || "—"}</span></div>`).join("");
   } else if(av.nivel!=="bom") jtxt += "📅 Não se vê nenhuma janela boa nos próximos 3 dias.";
-  const nota = av.nivel==="nao" ? 0 : Math.max(0, Math.min(10, Math.round((av.pts+1)*10/7)));
+  const nota = av.nivel==="nao" ? 0 : Math.max(0, Math.min(10, Math.round(av.pts*10/7)));
   $("veredito").innerHTML = `<div class="ver" style="border-color:${V[0]}66;background:linear-gradient(135deg,${V[0]}2a,${V[0]}08)">
     <div class="top">
       <div class="ring" style="background:conic-gradient(${V[0]} ${nota*36}deg, #ffffff14 0)">
@@ -924,7 +925,7 @@ function render(dados){
     const horas = idxs.filter(i=>rows[i].d.getHours()%3===0 && (n>0 || i>=iAgora-1));
     const corN = v => v>=6 ? "#3ecf8e" : v>=4 ? "#f5b942" : "#9db8cc";
     const tabela = horas.map(i=>{ const a=avaliar(rows,i,MR,daily), x=rows[i];
-      const nt = a.nivel==="nao" ? 0 : Math.max(0, Math.min(10, Math.round((a.pts+1)*10/7)));
+      const nt = a.nivel==="nao" ? 0 : Math.max(0, Math.min(10, Math.round(a.pts*10/7)));
       const mt = mareTxt(rows,i,MR);
       return `<tr><td>${pad(x.d.getHours())}h</td>
         <td><div class="barra"><i style="width:${nt*10}%;background:${corN(nt)}"></i></div><span class="sub">${nt}</span></td>
