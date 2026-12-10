@@ -419,6 +419,13 @@ function avaliar(rows, i, M, daily){
   const L = luz(rows, i, daily);
   if(L.crep){ pts += 1; razoes.push([true,"Nascer/pôr do sol"]); }
   else if(L.noite && c==="estavel"){ pts += 1; razoes.push([true,"Noite — com mar calmo o peixe aproxima-se"]); }
+  // regras do pai (robalo — Cortegaça / Esmoriz)
+  if(antesDepressao(rows, i)){ pts += 1; razoes.push([true, "12 a 24 horas antes de chegar a depressão — pressão ideal para o robalo"]); }
+  if(posTemporalRobalo(rows, i)){ pts += 1; razoes.push([true, "Depois do temporal: pressão a subir e mar a baixar para 1,5–2 m — robalo com amêijoa branca viva"]); }
+  // regras do pai (molhe norte)
+  if(r.p >= 1014 && r.p <= 1024 && c!=="desce") razoes.push([true, "Pressão entre 1014 e 1024 — ideal para o sargo"]);
+  if(marParadoAlta(rows, i, daily)){ pts -= 1 + (r.ta>=25 ? .5 : 0); razoes.push([false, `Pressão acima de 1022 com mar parado e água limpa${r.ta>=25?" e calor":""} — de dia é muito fraca`]); }
+  else if(fimTarde(rows,i,daily) && enchendo(rows,i,M)) razoes.push([true, "Final da tarde com maré a encher — boa para o sargo"]);
   // água
   if(r.sst!=null) razoes.push([true, `Água a ${r.sst.toFixed(0)} °C${r.sst<16?" — época de robalo, sargo e linguado":" — água quente, dourada ativa"}`]);
   // peixe
@@ -453,7 +460,7 @@ const PEIXES = {
   robalo:{n:"Robalo", e:"🐟", min:"36 cm", epoca:"Todo o ano; melhor do outono à primavera",
     onde:"Praias com espuma, junto a pedras, molhes e à barra",
     tec:"Surfcasting com mar mexido, ou spinning junto às estruturas",
-    isco:"Amêijoa branca, sardinha, tiras de choco/lula, minhoca, casulo, caranguejo. Spinning: minnow, amostras de superfície e vinis",
+    isco:"Amêijoa branca viva, sardinha, tiras de choco/lula, minhoca, casulo, caranguejo. Spinning: minnow, amostras de superfície e vinis",
     hora:"Nascer/pôr do sol e noite, 2h antes e depois da preia-mar",
     dica:"Fica muito ativo com mar mexido, água turva e rebentação forte — quando os outros peixes se afastam. Gosta de água mexida e com espuma (1–2,5 m). Com o mar muito limpo e calmo, só à noite."},
   sargo:{n:"Sargo", e:"🐠", min:"17 cm", epoca:"Todo o ano; anda mais junto à costa no inverno",
@@ -527,6 +534,34 @@ function luz(rows, i, daily){
 function pertoPreia(rows, i, M){
   return M.some(m=>m.alta && Math.abs(m.d - rows[i].d) <= 2*3600000);
 }
+function fimTarde(rows, i, daily){
+  const r = rows[i], di = daily.time.indexOf(r.t.slice(0,10));
+  if(di<0) return false;
+  const por = new Date(daily.sunset[di]);
+  return r.d >= por - 3*3600000 && r.d <= +por + 30*60000;
+}
+// regra do pai: pressão > 1022, mar parado e água limpa → de dia é muito fraca
+function marParadoAlta(rows, i, daily){
+  const r = rows[i];
+  return r.p > 1022 && r.wh!=null && r.wh < 0.8 && !luz(rows,i,daily).noite && !luz(rows,i,daily).crep;
+}
+// regras do pai para o robalo (Cortegaça / Esmoriz) — valem todo o ano; out–dez é a melhor época
+// 1) 12 a 24 h antes de chegar a depressão: pressão alta (ex. 1020) que vai descer para 1012–1008
+const epocaRobalo = d => d.getMonth() >= 9;   // outubro, novembro e dezembro
+function antesDepressao(rows, i){
+  if(i+24 >= rows.length) return false;
+  let mn = Infinity; for(let k=i+12; k<=i+24; k++) mn = Math.min(mn, rows[k].p);
+  return mn <= 1012 && rows[i].p - mn >= 6;
+}
+// 2) depois do temporal: pressão a subir para 1013–1016 e ondulação a baixar (ex. 3,5 m → 1,5–2 m)
+function posTemporalRobalo(rows, i){
+  const r = rows[i]; if(r.wh==null || i < 12) return false;
+  let mxW = 0, mnP = Infinity;
+  for(let k=Math.max(0,i-48); k<i; k++){ if(rows[k].wh!=null) mxW = Math.max(mxW, rows[k].wh); mnP = Math.min(mnP, rows[k].p); }
+  const aSubir = r.p - rows[i-12].p >= 2;
+  const aBaixar = rows[i-6].wh!=null && r.wh < rows[i-6].wh;
+  return mxW >= 3 && r.wh >= 1.3 && r.wh <= 2.3 && aBaixar && aSubir && r.p >= 1012 && r.p <= 1017;
+}
 function enchendo(rows, i, M){
   const p = M.find(m=>m.d > rows[i].d);
   return p ? p.alta : null;
@@ -560,12 +595,19 @@ function peixesHora(rows, i, M, daily){
     if(c==="desce"||c==="sobe"){ sc++; pq.push(c==="desce"?"pressão a descer":"pós-temporal"); }
     if(L.crep||L.noite){ sc++; pq.push(L.crep?"crepúsculo":"noite"); }
     if(enc){ sc+=.5; pq.push("maré a encher"); }
+    if(epocaRobalo(r.d)){ sc+=.5; pq.push("melhor época do robalo (out–dez)"); }
+    if(antesDepressao(rows,i)){ sc+=1.5; pq.push("12–24h antes da depressão"); }
+    if(posTemporalRobalo(rows,i)){ sc+=1.5; pq.push("depois do temporal, mar a baixar"); }
     add("robalo", sc, pq); }
   { let sc=1, pq=[];
     if(wh!=null && wh>=0.8 && wh<=2.5){ sc++; pq.push("ondulação nas pedras"); }
     if(c==="sobe"){ sc+=1.5; pq.push("pós-temporal"); }
-    if(mes>=10 || mes<=3){ sc+=.5; pq.push("época forte"); }
-    if(enc){ sc+=.5; pq.push("maré a encher"); }
+    // regras do molhe norte (pai)
+    if(r.p >= 1014 && r.p <= 1024){ sc+=.5; pq.push("pressão ideal 1014–1024"); }
+    if(fimTarde(rows,i,daily) && enc){ sc+=1; pq.push("final da tarde com maré a encher"); }
+    if(mes>=4 && mes<=10){ sc+=.5; pq.push("época do sargo (a partir de abril/maio)"); }
+    if(marParadoAlta(rows,i,daily)){ sc-=1.5; if(r.ta>=25) sc-=.5; }
+    else if(enc){ sc+=.5; pq.push("maré a encher"); }
     add("sargo", sc, pq); }
   if(quente(15)){ let sc=1, pq=[];
     if(c==="desce"){ sc++; pq.push("pressão a descer"); }
