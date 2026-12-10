@@ -198,12 +198,14 @@
     <div class="sub" style="margin-top:8px">Horas estimadas pelo modelo. Confirmar com a tabela de marés da Capitania.</div>
   </div>
 
+  <div class="card days">
+    <h2>Próximos dias</h2>
+    <div id="dias"></div>
+  </div>
+
   <div class="card">
-    <h2>Sol</h2>
-    <div class="grid">
-      <div class="stat"><div class="l">Nascer</div><div class="v" id="nascer">—</div></div>
-      <div class="stat"><div class="l">Pôr</div><div class="v" id="por">—</div></div>
-    </div>
+    <h2>Luas</h2>
+    <div id="luas"></div>
   </div>
 
   <div class="card">
@@ -217,16 +219,6 @@
   <div class="card">
     <h2>Guia de peixes</h2>
     <div id="guia"></div>
-  </div>
-
-  <div class="card days">
-    <h2>Próximos dias</h2>
-    <div id="dias"></div>
-  </div>
-
-  <div class="card">
-    <h2>Luas</h2>
-    <div id="luas"></div>
   </div>
 </div>
 
@@ -392,6 +384,12 @@ function avaliar(rows, i, M, daily){
     else if(r.wh >= 2){ pts -= 1; razoes.push([false,`Mar com força (${r.wh.toFixed(1)} m)`]); }
     else if(c==="estavel" && r.wh < 0.6){ razoes.push([true,`Mar muito calmo (${r.wh.toFixed(1)} m) — chumbadas leves`]); }
     else razoes.push([true,`Ondulação boa (${r.wh.toFixed(1)} m)`]);
+    if(r.wp!=null){
+      const p = Math.round(r.wp), t = `Uma onda a cada ${p} segundos`;
+      if(p >= 13) razoes.push([r.wh < 1.2, `${t} — ondulação de fundo: séries fortes, a rebentação chega mais longe`]);
+      else if(p >= 9) razoes.push([true, `${t} — ondulação regular`]);
+      else razoes.push([true, `${t} — mar picado de vento, mais espuma`]);
+    }
   }
   // vento de terra / mar
   const vt = ventoTipo(r.wd, estado.loc);
@@ -873,8 +871,7 @@ function render(dados){
   // sol
   let di = daily.time.indexOf(`${agora.getFullYear()}-${pad(agora.getMonth()+1)}-${pad(agora.getDate())}`);
   if(di<0) di = daily.time.length-5;
-  $("nascer").textContent = hora(new Date(daily.sunrise[di]));
-  $("por").textContent = hora(new Date(daily.sunset[di]));
+
 
   // próximos dias
   let html = "", diasInfo = [];
