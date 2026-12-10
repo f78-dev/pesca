@@ -163,6 +163,10 @@
 <div id="app" hidden>
   <div class="chips dias" id="diasTabs"></div>
   <div class="sub" style="margin:-2px 0 10px">A nota de cada dia é a da melhor altura desse dia</div>
+  <div class="card">
+    <h2>Pressão atmosférica</h2>
+    <div id="chart"></div>
+  </div>
   <div id="avisos"></div>
   <div id="veredito"></div>
   <div id="alerta"></div>
@@ -181,15 +185,7 @@
 
   <div class="card cen" id="cenCard"></div>
 
-  <div class="card">
-    <h2>Pressão: 2 dias atrás → 3 dias à frente</h2>
-    <div id="chart"></div>
-  </div>
 
-  <div class="card">
-    <h2>Dicas para agora</h2>
-    <div id="dicas"></div>
-  </div>
 
   <div class="card">
     <h2>Mar e vento</h2>
@@ -845,7 +841,7 @@ function render(dados){
       if(vt==="mar" && r.ws>=12) D.push(["🌬️","Vento do mar: mais espuma e água turva — bom para robalo e sargo."]); }
     if(r.ws>25) D.push(["💨",`Vento de ${dirTxt(r.wd)} forte: lançar mais baixo e usar mais peso.`]);
     D.push(["🦺","Nunca virar as costas ao mar, sobretudo nas pedras e nos molhes."]);
-    $("dicas").innerHTML = D.map(([e,t])=>`<div class="dica"><span>${e}</span><span>${t}</span></div>`).join(""); }
+    if($("dicas")) $("dicas").innerHTML = D.map(([e,t])=>`<div class="dica"><span>${e}</span><span>${t}</span></div>`).join(""); }
 
   // mar e vento
   $("onda").textContent = r.wh!=null ? `${r.wh.toFixed(1)} m ${dirTxt(r.wv)}` : "—";
