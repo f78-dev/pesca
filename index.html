@@ -788,11 +788,7 @@ function render(dados){
       <div>${futuro?`<div class="sub" style="margin-bottom:2px">📅 Previsão</div>`:""}<div class="t" style="color:${V[0]}">${V[1].replace(/^\S+ /,"")}</div><div class="s">${V[2]}</div></div>
     </div>
     <ul>${av.razoes.map(([ok,t])=>`<li>${ok?"✅":"❌"} ${t}</li>`).join("")}</ul>
-    ${(()=>{ const pf = peixesHora(rows, iNow, MR, daily).filter(p=>p.sc>=2).slice(0,3);
-      if(av.nivel==="nao" || !pf.length) return "";
-      return `<div class="jan"><div style="font-weight:700;margin-bottom:6px">🐟 ${av.nivel==="bom"?"Ir ao":"Se for, ir ao"}:</div>` +
-        pf.map(p=>{ const P = PEIXES[p.k]; return `<details class="pz"><summary><b>${P.e} ${P.n}</b> ${estrelas(p.sc)} <span class="sub">${p.pq.join(" · ")}</span></summary>
-          <div>🎣 ${P.tec}</div><div>🪱 ${P.isco}</div><div>📍 ${P.onde}</div><div>📏 Mínimo: ${P.min}</div></details>`; }).join("") + `</div>`; })()}
+
     <div class="jan">${jtxt}</div>
     <div class="acts"><button id="btnShare">📤 Enviar</button></div></div>`;
   $("btnShare").onclick = () => {
