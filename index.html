@@ -169,6 +169,12 @@
     <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:6px"><div class="big" id="pNow" style="font-size:40px">—</div><div class="trend" id="pTrend" style="margin:0">—</div></div>
     <div id="chart"></div>
   </div>
+
+  <div class="card">
+    <h2 id="oTit">Altura do mar agora</h2>
+    <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:6px"><div class="big" id="oNow" style="font-size:40px">—</div><div class="trend" id="oTrend" style="margin:0">—</div></div>
+    <div id="chartOndas"></div>
+  </div>
   <div id="rodaVento"></div>
   <div id="avisosPai"></div>
   <div id="marGrosso"></div>
@@ -715,6 +721,58 @@ function mares(rows){
 }
 
 // ---------- gráfico ----------
+function graficoOndas(rows, iAgora, iSel){
+  const ini = Math.max(0, Math.min(iAgora-48, iSel-36)), fim = Math.min(rows.length-1, Math.max(iAgora+72, iSel+36));
+  const R = rows.slice(ini, fim+1);
+  const W=600, H=240, L=54, Rm=8, T=24, B=30;
+  const ws = R.map(r=>r.wh).filter(v=>v!=null);
+  if(!ws.length) return `<div class="sub">Sem dados de ondas para este local.</div>`;
+  const hi = Math.max(4, Math.ceil(Math.max(...ws)+0.5)), lo = 0;
+  const x = i => L + i*(W-L-Rm)/(R.length-1);
+  const y = v => T + (hi-v)*(H-T-B)/(hi-lo);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  // faixas: até 2 m bom, 2–3 m cuidado, 3 m+ perigoso
+  s += `<rect x="${L}" y="${y(3)}" width="${W-L-Rm}" height="${y(2)-y(3)}" fill="#f5b942" opacity=".10"/>`;
+  s += `<rect x="${L}" y="${y(hi)}" width="${W-L-Rm}" height="${y(3)-y(hi)}" fill="#ff6b6b" opacity=".12"/>`;
+  for(let v=0; v<=hi; v+=1){
+    s += `<line x1="${L}" x2="${W-Rm}" y1="${y(v)}" y2="${y(v)}" stroke="#22486a"/>`;
+    s += `<text x="${L-4}" y="${y(v)+4}" text-anchor="end">${v} m</text>`;
+  }
+  R.forEach((r,i)=>{
+    if(r.d.getHours()===0){
+      s += `<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H-B}" stroke="#22486a" stroke-dasharray="3 3"/>`;
+      s += `<text x="${x(i)+4}" y="${H-8}">${DIAS[r.d.getDay()]} ${r.d.getDate()}</text>`;
+    }
+  });
+  const k = iAgora-ini, ks = iSel-ini;
+  // segmentos contínuos (sem buracos)
+  const segs = []; let cur = [];
+  R.forEach((r,i)=>{ if(r.wh!=null) cur.push([i, `${x(i).toFixed(1)},${y(r.wh).toFixed(1)}`]); else if(cur.length){ segs.push(cur); cur=[]; } });
+  if(cur.length) segs.push(cur);
+  s += `<defs><linearGradient id="gw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2dd4bf" stop-opacity=".35"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></linearGradient></defs>`;
+  segs.forEach(sg=>{
+    s += `<polygon points="${x(sg[0][0])},${H-B} ${sg.map(p=>p[1]).join(" ")} ${x(sg[sg.length-1][0])},${H-B}" fill="url(#gw)"/>`;
+    const pas = sg.filter(p=>p[0]<=k).map(p=>p[1]), fut = sg.filter(p=>p[0]>=k).map(p=>p[1]);
+    if(pas.length>1) s += `<polyline points="${pas.join(" ")}" fill="none" stroke="#2dd4bf" stroke-width="3"/>`;
+    if(fut.length>1) s += `<polyline points="${fut.join(" ")}" fill="none" stroke="#2dd4bf" stroke-width="3" stroke-dasharray="6 5" opacity=".75"/>`;
+  });
+  const ponto = (i, cor, r) => R[i] && R[i].wh!=null ? `<circle cx="${x(i)}" cy="${y(R[i].wh)}" r="${r}" fill="${cor}"/>` : "";
+  if(ks !== k){
+    const d0 = R.findIndex(r=>r.t.slice(0,10)===rows[iSel].t.slice(0,10)), d1 = R.map(r=>r.t.slice(0,10)).lastIndexOf(rows[iSel].t.slice(0,10));
+    s += `<rect x="${x(d0)}" y="${T}" width="${x(d1)-x(d0)}" height="${H-B-T}" fill="#2dd4bf" opacity=".10"/>`;
+    s += `<line x1="${x(k)}" x2="${x(k)}" y1="${T}" y2="${H-B}" stroke="#eaf4fb" stroke-width="1" opacity=".4"/>`;
+    s += `<text x="${x(k)}" y="${T+10}" text-anchor="middle" style="fill:#eaf4fb;opacity:.6">agora</text>`;
+    s += `<line x1="${x(ks)}" x2="${x(ks)}" y1="${T}" y2="${H-B}" stroke="#2dd4bf" stroke-width="2"/>` + ponto(ks,"#2dd4bf",6);
+    s += `<text x="${x(ks)}" y="${T+10}" text-anchor="middle" style="fill:#2dd4bf;font-weight:700">${pad(rows[iSel].d.getHours())}h</text>`;
+  } else {
+    s += `<line x1="${x(k)}" x2="${x(k)}" y1="${T}" y2="${H-B}" stroke="#eaf4fb" stroke-width="1.5"/>` + ponto(k,"#eaf4fb",5);
+    s += `<text x="${x(k)}" y="${T+10}" text-anchor="middle" style="fill:#eaf4fb">agora</text>`;
+  }
+  s += `</svg>`;
+  s += `<div class="sub">Linha cheia = medido · tracejado = previsão · amarelo = 2–3 m (cuidado) · vermelho = 3 m ou mais (perigoso)</div>`;
+  return s;
+}
+
 function grafico(rows, iAgora, iSel){
   const iNow = iAgora;
   const ini = Math.max(0, Math.min(iAgora-48, iSel-36)), fim = Math.min(rows.length-1, Math.max(iAgora+72, iSel+36));
@@ -952,6 +1010,15 @@ function render(dados){
     : nv==="warn" ? `<div class="alert warn">⚠️ Mar com força (${r.wh.toFixed(1)} m). Cuidado nas pedras e nos molhes.</div>` : "";
 
   $("chart").innerHTML = grafico(rows, iAgora, iNow);
+  $("chartOndas").innerHTML = graficoOndas(rows, iAgora, iNow);
+  $("oTit").textContent = futuro ? `Altura do mar — ${diaNome(diaSel).toLowerCase()} às ${hora(r.d)}` : "Altura do mar agora";
+  if(r.wh!=null){
+    const cor = r.wh>=3 ? "var(--bad)" : r.wh>=2 ? "var(--warn)" : "var(--ok)";
+    $("oNow").innerHTML = `<span style="color:${cor}">${r.wh.toFixed(1)}</span><small> m</small>`;
+    const a = rows[Math.max(0,iNow-3)].wh, dv = a!=null ? r.wh - a : 0;
+    $("oTrend").textContent = dv >= 0.15 ? "↗ A subir" : dv <= -0.15 ? "↘ A baixar" : "→ Estável";
+    $("oTrend").style.color = dv >= 0.15 ? "var(--warn)" : dv <= -0.15 ? "var(--ok)" : "var(--mut)";
+  } else { $("oNow").textContent = "—"; $("oTrend").textContent = ""; }
 
   { const L = luz(rows, iNow, daily), D = [];
     const top = peixesHora(rows, iNow, MR, daily)[0];
